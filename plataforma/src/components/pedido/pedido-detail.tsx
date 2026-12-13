@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, Clock, FileText, MessageCircle, Pencil, Timer, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -36,8 +36,9 @@ import {
   type Pedido,
   type PedidoLinea,
 } from "@/lib/pedidos";
-import { getSignedComprobanteUrl, type PedidoDetail } from "@/lib/queries";
+import { catalogoQueryOptions, getSignedComprobanteUrl, type PedidoDetail } from "@/lib/queries";
 import { cn } from "@/lib/utils";
+import { TrazabilidadChips } from "./trazabilidad";
 
 export function DetailHeader({ pedido }: { pedido: Pedido }) {
   const stamps: [string, string | null][] = [
@@ -62,6 +63,7 @@ export function DetailHeader({ pedido }: { pedido: Pedido }) {
         <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
           <Clock className="size-3.5" /> En este estado: <LiveTimer since={pedido.status_changed_at} className="font-mono" />
         </span>
+        <TrazabilidadChips pedido={pedido} />
       </div>
       <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-4 lg:grid-cols-8">
         {stamps.map(([label, v]) => (
@@ -120,14 +122,6 @@ export function ClientePanel({ pedido, editable, onEdit }: { pedido: Pedido; edi
     ["Barrio", pedido.cliente_barrio],
     ["Ciudad", pedido.cliente_ciudad],
     ["Chat WhatsApp", pedido.cliente_chat_id],
-    [
-      "Preferencia de peso",
-      pedido.preferencia_peso === "por_debajo"
-        ? "Por debajo del nominal (no pasarse)"
-        : pedido.preferencia_peso === "por_encima"
-          ? "Por encima del nominal (puede pasarse)"
-          : null,
-    ],
   ];
   return (
     <Panel
@@ -537,6 +531,7 @@ export function Timeline({ eventos }: { eventos: Evento[] }) {
 export function EditPedidoDialog({ detail, open, onOpenChange }: { detail: PedidoDetail; open: boolean; onOpenChange: (o: boolean) => void }) {
   const { pedido, lineas } = detail;
   const queryClient = useQueryClient();
+  const catalogoQ = useQuery(catalogoQueryOptions);
   const m = useMutation({
     mutationFn: async (v: PedidoFormValue) => {
       if (isDemoMode()) {
@@ -596,6 +591,7 @@ export function EditPedidoDialog({ detail, open, onOpenChange }: { detail: Pedid
               notas: pedido.notas_comercial ?? "",
               preferencia_peso: pedido.preferencia_peso,
             }}
+            catalogo={catalogoQ.data}
             submitLabel="Guardar cambios"
             submitting={m.isPending}
             onSubmit={(v) => m.mutate(v)}

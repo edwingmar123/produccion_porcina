@@ -36,7 +36,8 @@ function seedData(): DemoData {
       ["u-general", "Admin Demo", "admin@demo.local", "general"],
       ["u-comercial", "Comercial Demo", "comercial@demo.local", "comercial"],
       ["u-contable", "Contable Demo", "contable@demo.local", "contable"],
-      ["u-carnicero", "Carnicero Demo", "carnicero@demo.local", "carnicero"],
+      ["u-carnicero", "Despostador Demo", "carnicero@demo.local", "carnicero"],
+      ["u-inventario", "Inventario Demo", "inventario@demo.local", "inventario"],
     ] as const
   ).map(([id, full_name, email, role]) => ({
     id,
@@ -106,6 +107,7 @@ export function demoMeFromAuth(auth: DemoAuth): Me {
     userId: auth.userId,
     email: auth.email,
     fullName: auth.fullName,
+    codigoOperario: null,
     role: auth.role,
     active: true,
   };
@@ -115,7 +117,8 @@ export const DEMO_ACCOUNTS: { role: AppRole; email: string; fullName: string; us
   { role: "general", email: "admin@demo.local", fullName: "Admin Demo", userId: "u-general" },
   { role: "comercial", email: "comercial@demo.local", fullName: "Comercial Demo", userId: "u-comercial" },
   { role: "contable", email: "contable@demo.local", fullName: "Contable Demo", userId: "u-contable" },
-  { role: "carnicero", email: "carnicero@demo.local", fullName: "Carnicero Demo", userId: "u-carnicero" },
+  { role: "carnicero", email: "carnicero@demo.local", fullName: "Despostador Demo", userId: "u-carnicero" },
+  { role: "inventario", email: "inventario@demo.local", fullName: "Inventario Demo", userId: "u-inventario" },
 ];
 
 export function loginDemoRole(role: AppRole) {

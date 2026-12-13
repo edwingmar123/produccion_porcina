@@ -70,6 +70,7 @@ export type Me = {
   userId: string;
   email: string;
   fullName: string;
+  codigoOperario: string | null;
   role: AppRole | null;
   active: boolean;
 };
@@ -88,13 +89,14 @@ export const meQueryOptions = queryOptions({
     const user = userData.user;
     if (!user) return null;
     const [profileRes, roleRes] = await Promise.all([
-      supabase.from("profiles").select("full_name, active").eq("id", user.id).maybeSingle(),
+      supabase.from("profiles").select("full_name, active, codigo_operario").eq("id", user.id).maybeSingle(),
       supabase.from("user_roles").select("role").eq("user_id", user.id).maybeSingle(),
     ]);
     return {
       userId: user.id,
       email: user.email ?? "",
       fullName: profileRes.data?.full_name || user.email || "",
+      codigoOperario: profileRes.data?.codigo_operario ?? null,
       role: roleRes.data?.role ?? null,
       active: profileRes.data?.active ?? false,
     };
@@ -109,6 +111,7 @@ export async function requireRole(queryClient: QueryClient, allowed: AppRole[]) 
       userId: "ssr",
       email: "",
       fullName: "",
+      codigoOperario: null,
       role: (allowed[0] ?? "general") as AppRole,
       active: true,
     };
@@ -251,6 +254,66 @@ export const usersQueryOptions = queryOptions({
     return (profiles.data ?? []).map((p) => ({ ...p, role: roleMap.get(p.id) ?? null }));
   },
 });
+
+export type CatalogoCorte = {
+  codigo_plu: string;
+  nombre: string;
+  unidad: "KG" | "UND";
+  precio: number;
+  stock: number;
+  reserved: number;
+  disponible: number;
+};
+
+export const catalogoQueryOptions = queryOptions({
+  queryKey: ["catalogo-cortes"],
+  staleTime: 10_000,
+  queryFn: async (): Promise<CatalogoCorte[]> => {
+    const { data, error } = await supabase.from("catalogo_cortes").select("*").order("nombre");
+    if (error) throw error;
+    return (data ?? []).map((c) => ({
+      codigo_plu: c.codigo_plu,
+      nombre: c.nombre,
+      unidad: c.unidad,
+      precio: Number(c.precio),
+      stock: Number(c.stock),
+      reserved: Number(c.reserved),
+      disponible: Math.max(0, Number(c.stock) - Number(c.reserved)),
+    }));
+  },
+});
+
+export type DespostadorRow = { id: string; full_name: string; codigo_operario: string | null };
+
+export const despostadoresQueryOptions = queryOptions({
+  queryKey: ["despostadores"],
+  staleTime: 30_000,
+  queryFn: async (): Promise<DespostadorRow[]> => {
+    const { data: roles, error: re } = await supabase.from("user_roles").select("user_id").eq("role", "carnicero");
+    if (re) throw re;
+    const ids = (roles ?? []).map((r) => r.user_id);
+    if (!ids.length) return [];
+    const { data, error } = await supabase.from("profiles").select("id, full_name, codigo_operario, active").in("id", ids);
+    if (error) throw error;
+    return (data ?? [])
+      .filter((p) => p.active)
+      .map((p) => ({ id: p.id, full_name: p.full_name, codigo_operario: p.codigo_operario }));
+  },
+});
+
+export const lineasPorPedidosQueryOptions = (ids: string[]) =>
+  queryOptions({
+    queryKey: ["pedido-lineas", "bulk", [...ids].sort().join(",")],
+    enabled: ids.length > 0,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("pedido_lineas")
+        .select("id, pedido_id, codigo_plu, nombre, cantidad, unidad, precio_unitario")
+        .in("pedido_id", ids);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
 
 export async function getSignedComprobanteUrl(path: string) {
   if (isDemoMode()) return path;

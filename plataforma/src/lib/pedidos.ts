@@ -24,14 +24,16 @@ export const ROLE_LABEL: Record<AppRole, string> = {
   general: "General (admin)",
   comercial: "Comercial",
   contable: "Contable",
-  carnicero: "Carnicero",
+  carnicero: "Despostador",
+  inventario: "Inventario",
 };
 
-export const ROLE_HOME: Record<AppRole, "/general" | "/comercial" | "/contable" | "/carnicero"> = {
+export const ROLE_HOME: Record<AppRole, "/general" | "/comercial" | "/contable" | "/carnicero" | "/inventario"> = {
   general: "/general",
   comercial: "/comercial",
   contable: "/contable",
   carnicero: "/carnicero",
+  inventario: "/inventario",
 };
 
 export const STATUS_LABEL: Record<PedidoStatus, string> = {
@@ -94,7 +96,8 @@ export const ACCION_LABEL: Record<string, string> = {
   pedido_creado: "Pedido creado",
   pedido_editado: "Pedido editado",
   verificar_pedido: "Pedido verificado",
-  verificar_stock: "Verificar disponibilidad de stock",
+  verificar_stock: "Corte y empacado",
+  asignar_despostador: "Despostador asignado",
   stock_con_novedades: "Stock con novedades (vuelve a Comercial)",
   rechazar_pedido: "Pedido rechazado",
   enviar_a_correccion: "Enviado a corrección",

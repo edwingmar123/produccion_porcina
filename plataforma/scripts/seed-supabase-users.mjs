@@ -44,7 +44,8 @@ const users = [
   { email: "admin@porcicola.local", full_name: "Admin General", role: "general" },
   { email: "comercial@porcicola.local", full_name: "Comercial", role: "comercial" },
   { email: "contable@porcicola.local", full_name: "Contable", role: "contable" },
-  { email: "carnicero@porcicola.local", full_name: "Carnicero", role: "carnicero" },
+  { email: "carnicero@porcicola.local", full_name: "Despostador", role: "carnicero" },
+  { email: "inventario@porcicola.local", full_name: "Inventario", role: "inventario" },
 ];
 
 async function findUserIdByEmail(email) {

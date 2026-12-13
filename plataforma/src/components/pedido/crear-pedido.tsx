@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -10,6 +10,7 @@ import { PedidoForm, emptyCliente, lineasToPayload, type PedidoFormValue } from 
 import { isDemoMode } from "@/lib/demo-mode";
 import { demoCrearPedido } from "@/lib/demo-store";
 import { CATALOGO, errorMessage } from "@/lib/pedidos";
+import { catalogoQueryOptions } from "@/lib/queries";
 
 const DEMO_NOMBRES = ["Juliana Restrepo", "Restaurante Sabor Paisa", "Óscar Iván Mejía", "Asadero El Carbón", "Beatriz Elena Cano", "Tienda La Esquina", "Camilo Andrés Duque"];
 const DEMO_BARRIOS = ["Laureles", "Belén", "El Poblado", "Robledo", "Envigado Centro", "Sabaneta"];
@@ -76,6 +77,7 @@ export function CrearPedidoManualButton() {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const catalogoQ = useQuery(catalogoQueryOptions);
   const m = useMutation({
     mutationFn: async (v: PedidoFormValue) => {
       if (isDemoMode()) {
@@ -92,7 +94,6 @@ export function CrearPedidoManualButton() {
         p_cliente: v.cliente,
         p_lineas: lineasToPayload(v.lineas),
         p_notas: v.notas,
-        p_preferencia_peso: v.preferencia_peso,
       });
       if (error) throw error;
       return data;
@@ -119,6 +120,7 @@ export function CrearPedidoManualButton() {
           {open && (
             <PedidoForm
               initial={{ cliente: emptyCliente, lineas: [], notas: "", preferencia_peso: null }}
+              catalogo={catalogoQ.data}
               submitLabel="Crear pedido"
               submitting={m.isPending}
               onSubmit={(v) => m.mutate(v)}

@@ -5,14 +5,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import {
-  CATALOGO,
-  formatCOP,
-  PREFERENCIA_PESO_HINT,
-  PREFERENCIA_PESO_LABEL,
-  type PreferenciaPeso,
-  type Unidad,
-} from "@/lib/pedidos";
+import { CATALOGO, formatCOP, formatCantidad, type PreferenciaPeso, type Unidad } from "@/lib/pedidos";
+import type { CatalogoCorte } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 export type ClienteForm = {
@@ -50,7 +44,19 @@ export const emptyCliente: ClienteForm = {
   cliente_ciudad: "Medellín",
 };
 
-export function lineaFromCatalog(plu: string): LineaForm {
+export function lineaFromCatalog(plu: string, cortes?: CatalogoCorte[]): LineaForm {
+  const fromDb = cortes?.find((c) => c.codigo_plu === plu);
+  if (fromDb) {
+    return {
+      codigo_plu: fromDb.codigo_plu,
+      nombre: fromDb.nombre,
+      cantidad: 1,
+      unidad: fromDb.unidad,
+      preparacion: "",
+      empaque: "",
+      precio_unitario: fromDb.precio,
+    };
+  }
   const item = CATALOGO.find((c) => c.codigo_plu === plu) ?? CATALOGO[0]!;
   return {
     codigo_plu: item.codigo_plu,
@@ -69,31 +75,47 @@ export function PedidoForm({
   submitting,
   onSubmit,
   onCancel,
+  catalogo,
 }: {
   initial: PedidoFormValue;
   submitLabel: string;
   submitting?: boolean;
   onSubmit: (v: PedidoFormValue) => void;
   onCancel: () => void;
+  catalogo?: CatalogoCorte[];
 }) {
+  const cortes = catalogo?.length ? catalogo : CATALOGO.map((c) => ({
+    codigo_plu: c.codigo_plu,
+    nombre: c.nombre,
+    unidad: c.unidad,
+    precio: c.precio,
+    stock: 0,
+    reserved: 0,
+    disponible: Infinity,
+  }));
   const [cliente, setCliente] = useState(initial.cliente);
-  const [lineas, setLineas] = useState<LineaForm[]>(initial.lineas.length ? initial.lineas : [lineaFromCatalog("PLU-201")]);
+  const [lineas, setLineas] = useState<LineaForm[]>(
+    initial.lineas.length ? initial.lineas : [lineaFromCatalog(cortes[0]?.codigo_plu ?? "PLU-201", catalogo)],
+  );
   const [notas, setNotas] = useState(initial.notas);
-  const [preferenciaPeso, setPreferenciaPeso] = useState<PreferenciaPeso | null>(initial.preferencia_peso);
   const [error, setError] = useState<string | null>(null);
 
   const total = lineas.reduce((acc, l) => acc + Math.round((Number(l.cantidad) || 0) * (Number(l.precio_unitario) || 0)), 0);
   const setC = (k: keyof ClienteForm, v: string) => setCliente((c) => ({ ...c, [k]: v }));
   const setL = (i: number, patch: Partial<LineaForm>) => setLineas((ls) => ls.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
 
+  function disp(plu: string) {
+    const c = cortes.find((x) => x.codigo_plu === plu);
+    return c?.disponible ?? Infinity;
+  }
+
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!cliente.cliente_nombre.trim()) return setError("Escribe el nombre del cliente.");
     if (lineas.length === 0) return setError("Agrega al menos un producto.");
     if (lineas.some((l) => !(Number(l.cantidad) > 0))) return setError("Todas las cantidades deben ser mayores a cero.");
-    if (!preferenciaPeso) return setError("Indica si el cliente quiere el peso por debajo o por encima del nominal.");
     setError(null);
-    onSubmit({ cliente, lineas, notas, preferencia_peso: preferenciaPeso });
+    onSubmit({ cliente, lineas, notas, preferencia_peso: null });
   }
 
   return (
@@ -129,104 +151,97 @@ export function PedidoForm({
       <fieldset>
         <div className="mb-2 flex items-center justify-between">
           <legend className="label-caps">Productos</legend>
-          <Button type="button" size="sm" variant="outline" onClick={() => setLineas((ls) => [...ls, lineaFromCatalog("PLU-204")])}>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setLineas((ls) => [...ls, lineaFromCatalog(cortes[3]?.codigo_plu ?? "PLU-204", catalogo)])}
+          >
             <Plus /> Agregar producto
           </Button>
         </div>
         <div className="space-y-2">
-          {lineas.map((l, i) => (
-            <div key={i} className="grid grid-cols-2 gap-2 rounded-md border bg-muted/40 p-2.5 sm:grid-cols-12">
-              <div className="col-span-2 sm:col-span-4">
-                <Label className="text-xs">Producto</Label>
-                <Select
-                  value={l.codigo_plu}
-                  onValueChange={(plu) => {
-                    const c = lineaFromCatalog(plu);
-                    setL(i, { codigo_plu: c.codigo_plu, nombre: c.nombre, unidad: c.unidad, precio_unitario: c.precio_unitario });
-                  }}
-                >
-                  <SelectTrigger aria-label="Producto">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {CATALOGO.map((c) => (
-                      <SelectItem key={c.codigo_plu} value={c.codigo_plu}>
-                        <span className="font-mono text-xs text-muted-foreground">{c.codigo_plu}</span> {c.nombre}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="sm:col-span-2">
-                <Label className="text-xs">Cantidad ({l.unidad === "KG" ? "kg" : "und"})</Label>
-                <Input
-                  type="number"
-                  step={l.unidad === "KG" ? "0.1" : "1"}
-                  min="0"
-                  value={l.cantidad}
-                  onChange={(e) => setL(i, { cantidad: Number(e.target.value) })}
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <Label className="text-xs">Precio unit.</Label>
-                <Input type="number" min="0" step="100" value={l.precio_unitario} onChange={(e) => setL(i, { precio_unitario: Number(e.target.value) })} />
-              </div>
-              <div className="sm:col-span-2">
-                <Label className="text-xs">Preparación</Label>
-                <Input value={l.preparacion} placeholder="Ej. filetes" onChange={(e) => setL(i, { preparacion: e.target.value })} maxLength={120} />
-              </div>
-              <div className="flex items-end gap-1 sm:col-span-2">
-                <div className="flex-1">
-                  <Label className="text-xs">Empaque</Label>
-                  <Input value={l.empaque} placeholder="Ej. al vacío" onChange={(e) => setL(i, { empaque: e.target.value })} maxLength={120} />
+          {lineas.map((l, i) => {
+            const available = disp(l.codigo_plu);
+            const over = Number.isFinite(available) && Number(l.cantidad) > available + 0.0001;
+            return (
+              <div key={i} className="grid grid-cols-2 gap-2 rounded-md border bg-muted/40 p-2.5 sm:grid-cols-12">
+                <div className="col-span-2 sm:col-span-4">
+                  <Label className="text-xs">Producto</Label>
+                  <Select
+                    value={l.codigo_plu}
+                    onValueChange={(plu) => {
+                      const c = lineaFromCatalog(plu, catalogo);
+                      setL(i, { codigo_plu: c.codigo_plu, nombre: c.nombre, unidad: c.unidad, precio_unitario: c.precio_unitario });
+                    }}
+                  >
+                    <SelectTrigger aria-label="Producto">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {cortes.map((c) => (
+                        <SelectItem key={c.codigo_plu} value={c.codigo_plu}>
+                          {c.nombre}
+                          {Number.isFinite(c.disponible) ? ` · ${formatCantidad(c.disponible, c.unidad)} disp.` : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  aria-label={`Quitar ${l.nombre}`}
-                  onClick={() => setLineas((ls) => ls.filter((_, idx) => idx !== i))}
-                >
-                  <Trash2 />
-                </Button>
+                <div className="sm:col-span-2">
+                  <Label className="text-xs">Cantidad ({l.unidad === "KG" ? "kg" : "und"})</Label>
+                  <Input
+                    type="number"
+                    step={l.unidad === "KG" ? "0.1" : "1"}
+                    min="0"
+                    value={l.cantidad}
+                    onChange={(e) => setL(i, { cantidad: Number(e.target.value) })}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <Label className="text-xs">Precio unit. (fijo)</Label>
+                  <p className="flex h-10 items-center rounded-md border bg-muted/60 px-3 text-sm tabular-nums">
+                    {formatCOP(l.precio_unitario)}
+                  </p>
+                </div>
+                <div className="sm:col-span-2">
+                  <Label className="text-xs">Preparación</Label>
+                  <Input value={l.preparacion} placeholder="Ej. filetes" onChange={(e) => setL(i, { preparacion: e.target.value })} maxLength={120} />
+                </div>
+                <div className="flex items-end gap-1 sm:col-span-2">
+                  <div className="flex-1">
+                    <Label className="text-xs">Empaque</Label>
+                    <Input value={l.empaque} placeholder="Ej. al vacío" onChange={(e) => setL(i, { empaque: e.target.value })} maxLength={120} />
+                  </div>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    aria-label={`Quitar ${l.nombre}`}
+                    onClick={() => setLineas((ls) => ls.filter((_, idx) => idx !== i))}
+                  >
+                    <Trash2 />
+                  </Button>
+                </div>
+                <div className={cn("col-span-2 sm:col-span-12 text-xs", over ? "font-medium text-destructive" : "text-muted-foreground")}>
+                  {Number.isFinite(available)
+                    ? over
+                      ? `No hay esa cantidad: disponible ${formatCantidad(available, l.unidad)}. Avísale al cliente antes de crear el pedido.`
+                      : `Disponible en inventario: ${formatCantidad(available, l.unidad)}`
+                    : "Inventario aún no cargado"}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
         <p className="mt-2 text-right text-sm">
           Total estimado: <span className="font-semibold tabular">{formatCOP(total)}</span>
         </p>
       </fieldset>
 
-      <fieldset>
-        <legend className="label-caps mb-2">Preferencia de peso *</legend>
-        <p className="mb-3 text-sm text-muted-foreground">
-          Indica qué pidió el cliente sobre el peso real al cortar. El Carnicero lo verá al verificar stock.
-        </p>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {(["por_debajo", "por_encima"] as const).map((opt) => {
-            const active = preferenciaPeso === opt;
-            return (
-              <button
-                key={opt}
-                type="button"
-                onClick={() => setPreferenciaPeso(opt)}
-                className={cn(
-                  "rounded-md border px-3 py-3 text-left transition-colors",
-                  active ? "border-primary bg-primary/10 ring-1 ring-primary" : "bg-background hover:bg-muted/50",
-                )}
-              >
-                <p className="text-sm font-semibold text-foreground">{PREFERENCIA_PESO_LABEL[opt]}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{PREFERENCIA_PESO_HINT[opt]}</p>
-              </button>
-            );
-          })}
-        </div>
-      </fieldset>
-
       <div>
         <Label htmlFor="f-notas">Notas comerciales</Label>
-        <Textarea id="f-notas" value={notas} onChange={(e) => setNotas(e.target.value)} maxLength={1000} rows={2} />
+        <Textarea id="f-notas" value={notas} onChange={(e) => setNotas(e.target.value)} maxLength={1000} rows={3} />
       </div>
 
       {error && <p className="text-sm text-destructive">{error}</p>}

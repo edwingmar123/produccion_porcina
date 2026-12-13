@@ -1,15 +1,20 @@
-import { useMemo, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { RoleLayout } from "@/components/layout/role-layout";
 import { PageBody, PageHeader, PageSkeleton } from "@/components/common/page";
-import { PedidosTable } from "@/components/common/pedidos-table";
-import { QueueTabs } from "@/components/common/queue-tabs";
-import type { PedidoStatus } from "@/lib/pedidos";
-import { pedidosQueryOptions, requireRole } from "@/lib/queries";
+import { formatOperario } from "@/components/pedido/trazabilidad";
+import { supabase } from "@/integrations/supabase/client";
+import { errorMessage, formatCantidad, type Pedido, type PedidoStatus } from "@/lib/pedidos";
+import {
+  despostadoresQueryOptions,
+  lineasPorPedidosQueryOptions,
+  pedidosQueryOptions,
+  requireRole,
+} from "@/lib/queries";
 
 const STOCK: PedidoStatus[] = ["verificado_comercial"];
-/** Pedidos donde el carnicero ya dio «Hecho» (su parte terminó). */
 const HECHOS: PedidoStatus[] = [
   "stock_verificado",
   "pago_marcado",
@@ -27,75 +32,145 @@ export const Route = createFileRoute("/carnicero")({
     const me = await requireRole(context.queryClient, ["carnicero"]);
     return { me };
   },
-  head: () => ({ meta: [{ title: "Carnicero · Porcicola Ops" }] }),
-  component: CarniceroPage,
+  head: () => ({ meta: [{ title: "Despostaje · Porcicola Ops" }] }),
+  component: DespostajePage,
 });
 
-function CarniceroPage() {
+function DespostajePage() {
   const { me } = Route.useRouteContext();
-  const [tab, setTab] = useState("stock");
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const all = [...STOCK, ...HECHOS] as PedidoStatus[];
   const q = useQuery(pedidosQueryOptions(all));
+  const pendientes = useMemo(
+    () => (q.data ?? []).filter((p) => p.status === "verificado_comercial"),
+    [q.data],
+  );
+  const ids = pendientes.map((p) => p.id);
+  const lineasQ = useQuery(lineasPorPedidosQueryOptions(ids));
+  const despQ = useQuery(despostadoresQueryOptions);
 
-  const queues = useMemo(() => {
-    const list = q.data ?? [];
-    const filter = (statuses: PedidoStatus[]) => list.filter((p) => statuses.includes(p.status));
-    return [
-      {
-        value: "stock",
-        label: "Por verificar",
-        count: filter(STOCK).length,
-        hint: (
-          <>
-            <p className="font-medium text-foreground">Tu tarea: confirmar stock y peso.</p>
-            <p>
-              Abre el pedido, marca cada producto (Disponible / Hay menos / No hay) e ingresa el peso. Cuando
-              termines, pulsa <strong>Hecho</strong>. Si todo está OK pasa a cobro; si faltan cosas, vuelve a
-              Comercial.
-            </p>
-          </>
-        ),
-        content: (
-          <PedidosTable
-            pedidos={filter(STOCK)}
-            showMoney={true}
-            emptyTitle="Nada por verificar"
-            emptyDescription="Cuando Comercial verifique un pedido, aparecerá aquí."
-          />
-        ),
-      },
-      {
-        value: "hechos",
-        label: "Ya hechos",
-        count: filter(HECHOS).length,
-        hint: (
-          <>
-            <p className="font-medium text-foreground">Pedidos donde ya diste «Hecho».</p>
-            <p>
-              Tu parte terminó. Comercial cobra y marca listo para despacho (con eso el trabajo queda terminado).
-            </p>
-          </>
-        ),
-        content: (
-          <PedidosTable
-            pedidos={filter(HECHOS)}
-            showMoney={true}
-            timer="ninguno"
-            readOnlyHint="Solo lectura: el cronómetro y «Listo para despacho» los ven Comercial y Contable."
-            emptyTitle="Aún no has confirmado stock"
-          />
-        ),
-      },
-    ];
-  }, [q.data]);
+  const lineasByPedido = useMemo(() => {
+    const map = new Map<string, NonNullable<typeof lineasQ.data>>();
+    for (const l of lineasQ.data ?? []) {
+      const arr = map.get(l.pedido_id) ?? [];
+      arr.push(l);
+      map.set(l.pedido_id, arr);
+    }
+    return map;
+  }, [lineasQ.data]);
+
+  const assignM = useMutation({
+    mutationFn: async ({ pedidoId, userId }: { pedidoId: string; userId: string }) => {
+      const { error } = await supabase.rpc("asignar_despostador", { p_pedido: pedidoId, p_user: userId });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("Pedido tomado");
+      void queryClient.invalidateQueries({ queryKey: ["pedidos"] });
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
 
   return (
     <RoleLayout me={me}>
       <PageHeader
-        title="Carnicero"
-        description="Confirmas stock y peso real. Al pulsar «Hecho» termina tu parte del pedido."
+        title="Despostaje"
+        description="Tarjetas de pedidos para cortar. Elige un pedido con tu nombre y código; luego abre y registra el peso real."
       />
-      <PageBody>{q.isLoading ? <PageSkeleton /> : <QueueTabs queues={queues} value={tab} onChange={setTab} />}</PageBody>
+      <PageBody>
+        {q.isLoading ? (
+          <PageSkeleton />
+        ) : pendientes.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No hay pedidos pendientes de desposte.</p>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {pendientes.map((p) => (
+              <PedidoCard
+                key={p.id}
+                pedido={p}
+                lineas={lineasByPedido.get(p.id) ?? []}
+                despostadores={despQ.data ?? []}
+                assigning={assignM.isPending}
+                onAssign={(userId) => assignM.mutate({ pedidoId: p.id, userId })}
+                onOpen={() => navigate({ to: "/pedidos/$id", params: { id: p.id } })}
+              />
+            ))}
+          </div>
+        )}
+      </PageBody>
     </RoleLayout>
+  );
+}
+
+function PedidoCard({
+  pedido,
+  lineas,
+  despostadores,
+  assigning,
+  onAssign,
+  onOpen,
+}: {
+  pedido: Pedido;
+  lineas: { nombre: string; cantidad: number; unidad: "KG" | "UND" }[];
+  despostadores: { id: string; full_name: string; codigo_operario: string | null }[];
+  assigning: boolean;
+  onAssign: (userId: string) => void;
+  onOpen: () => void;
+}) {
+  const taken = formatOperario(pedido.despostador_nombre, pedido.despostador_codigo);
+  const comercial = formatOperario(pedido.comercial_nombre, pedido.comercial_codigo);
+  return (
+    <article className="flex flex-col rounded-lg border-2 bg-card p-4 shadow-card">
+      <button type="button" className="text-left" onClick={onOpen}>
+        <h2 className="font-mono text-lg font-semibold tracking-tight">{pedido.codigo}</h2>
+        {comercial ? <p className="mt-0.5 text-xs text-muted-foreground">Comercial {comercial}</p> : null}
+        <ul className="mt-3 space-y-1">
+          {lineas.length === 0 ? (
+            <li className="text-sm text-muted-foreground">Cargando cortes…</li>
+          ) : (
+            lineas.map((l, i) => (
+              <li key={i} className="flex justify-between gap-2 text-sm">
+                <span className="font-medium">{l.nombre}</span>
+                <span className="tabular">{formatCantidad(l.cantidad, l.unidad)}</span>
+              </li>
+            ))
+          )}
+        </ul>
+        {pedido.notas_comercial?.trim() ? (
+          <p className="mt-3 whitespace-pre-line rounded-md bg-violet-500/10 p-2 text-base leading-snug text-violet-950">
+            {pedido.notas_comercial.trim()}
+          </p>
+        ) : (
+          <p className="mt-3 text-sm text-muted-foreground">Sin notas comerciales.</p>
+        )}
+      </button>
+      <div className="mt-auto pt-3">
+        {taken ? (
+          <p className="text-sm font-medium">
+            Tomado por {taken}
+          </p>
+        ) : (
+          <label className="block text-xs text-muted-foreground">
+            Tomar pedido
+            <select
+              className="mt-1 flex h-10 w-full rounded-md border bg-background px-2 text-sm"
+              defaultValue=""
+              disabled={assigning}
+              onChange={(e) => {
+                if (e.target.value) onAssign(e.target.value);
+              }}
+            >
+              <option value="">Despostador…</option>
+              {despostadores.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {formatOperario(d.full_name, d.codigo_operario) ?? d.full_name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+    </article>
   );
 }

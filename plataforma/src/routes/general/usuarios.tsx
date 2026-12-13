@@ -27,7 +27,7 @@ export const Route = createFileRoute("/general/usuarios")({
   component: UsuariosPage,
 });
 
-const ROLES: AppRole[] = ["general", "comercial", "contable", "carnicero"];
+const ROLES: AppRole[] = ["general", "comercial", "contable", "carnicero", "inventario"];
 
 function UsuariosPage() {
   const { me } = Route.useRouteContext();

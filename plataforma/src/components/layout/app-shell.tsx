@@ -13,6 +13,8 @@ import {
   LogOut,
   Menu,
   Beef,
+  Package,
+  Tag,
   Users,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -46,7 +48,8 @@ function navFor(role: AppRole): NavGroup[] {
           items: [
             { to: "/comercial", label: "Comercial", icon: <ClipboardCheck /> },
             { to: "/contable", label: "Contable", icon: <Calculator /> },
-            { to: "/carnicero", label: "Carnicero", icon: <Beef /> },
+            { to: "/carnicero", label: "Despostaje", icon: <Beef /> },
+            { to: "/inventario", label: "Inventario", icon: <Package /> },
           ],
         },
         { items: [cuenta, guia] },
@@ -59,13 +62,16 @@ function navFor(role: AppRole): NavGroup[] {
           items: [
             { to: "/contable", label: "Mis colas", icon: <Calculator />, exact: true },
             { to: "/contable/facturas", label: "Facturas", icon: <FileSpreadsheet /> },
+            { to: "/contable/precios", label: "Precios", icon: <Tag /> },
             cuenta,
             guia,
           ],
         },
       ];
     case "carnicero":
-      return [{ items: [{ to: "/carnicero", label: "Mis colas", icon: <Beef /> }, cuenta, guia] }];
+      return [{ items: [{ to: "/carnicero", label: "Despostaje", icon: <Beef /> }, cuenta, guia] }];
+    case "inventario":
+      return [{ items: [{ to: "/inventario", label: "Inventario", icon: <Package /> }, cuenta, guia] }];
   }
 }
 

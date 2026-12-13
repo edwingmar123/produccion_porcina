@@ -14,6 +14,36 @@ export type Database = {
   }
   public: {
     Tables: {
+      catalogo_cortes: {
+        Row: {
+          codigo_plu: string
+          nombre: string
+          unidad: Database["public"]["Enums"]["unidad_medida"]
+          precio: number
+          reserved: number
+          stock: number
+          updated_at: string
+        }
+        Insert: {
+          codigo_plu: string
+          nombre: string
+          unidad?: Database["public"]["Enums"]["unidad_medida"]
+          precio?: number
+          reserved?: number
+          stock?: number
+          updated_at?: string
+        }
+        Update: {
+          codigo_plu?: string
+          nombre?: string
+          unidad?: Database["public"]["Enums"]["unidad_medida"]
+          precio?: number
+          reserved?: number
+          stock?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       config_pago: {
         Row: {
           id: number
@@ -182,8 +212,15 @@ export type Database = {
           cliente_nombre: string
           cliente_telefono: string | null
           codigo: string
+          comercial_codigo: string | null
+          comercial_id: string | null
+          comercial_nombre: string | null
           created_at: string
+          despostador_codigo: string | null
+          despostador_id: string | null
+          despostador_nombre: string | null
           id: string
+          inventario_reservado: boolean
           monto_estimado: number
           monto_pagado: number | null
           notas_comercial: string | null
@@ -263,6 +300,7 @@ export type Database = {
       profiles: {
         Row: {
           active: boolean
+          codigo_operario: string | null
           created_at: string
           email: string | null
           full_name: string
@@ -270,6 +308,7 @@ export type Database = {
         }
         Insert: {
           active?: boolean
+          codigo_operario?: string | null
           created_at?: string
           email?: string | null
           full_name?: string
@@ -277,6 +316,7 @@ export type Database = {
         }
         Update: {
           active?: boolean
+          codigo_operario?: string | null
           created_at?: string
           email?: string | null
           full_name?: string
@@ -406,6 +446,22 @@ export type Database = {
       admin_set_active: {
         Args: { p_active: boolean; p_user: string }
         Returns: undefined
+      }
+      actualizar_perfil_operario: {
+        Args: { p_full_name: string; p_codigo: string }
+        Returns: Database["public"]["Tables"]["profiles"]["Row"]
+      }
+      asignar_despostador: {
+        Args: { p_pedido: string; p_user: string }
+        Returns: Database["public"]["Tables"]["pedidos"]["Row"]
+      }
+      inventario_set_stock: {
+        Args: { p_plu: string; p_stock: number }
+        Returns: Database["public"]["Tables"]["catalogo_cortes"]["Row"]
+      }
+      contable_set_precio: {
+        Args: { p_plu: string; p_precio: number }
+        Returns: Database["public"]["Tables"]["catalogo_cortes"]["Row"]
       }
       admin_set_role: {
         Args: {
@@ -590,7 +646,7 @@ export type Database = {
       }
     }
     Enums: {
-      app_role: "general" | "comercial" | "contable" | "carnicero"
+      app_role: "general" | "comercial" | "contable" | "carnicero" | "inventario"
       comprobante_resultado: "pendiente" | "aceptado" | "rechazado"
       pedido_origen: "bot" | "comercial_manual"
       preferencia_peso: "por_debajo" | "por_encima"

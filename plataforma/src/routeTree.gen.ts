@@ -14,10 +14,12 @@ import { Route as CarniceroRouteImport } from './routes/carnicero'
 import { Route as ComercialRouteImport } from './routes/comercial'
 import { Route as CuentaRouteImport } from './routes/cuenta'
 import { Route as GuiaRouteImport } from './routes/guia'
+import { Route as InventarioRouteImport } from './routes/inventario'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as UnauthorizedRouteImport } from './routes/unauthorized'
 import { Route as ContableIndexRouteImport } from './routes/contable.index'
 import { Route as ContableFacturasRouteImport } from './routes/contable.facturas'
+import { Route as ContablePreciosRouteImport } from './routes/contable.precios'
 import { Route as GeneralIndexRouteImport } from './routes/general/index'
 import { Route as GeneralEstadisticasRouteImport } from './routes/general/estadisticas'
 import { Route as GeneralPedidosRouteImport } from './routes/general/pedidos'
@@ -53,6 +55,11 @@ const GuiaRoute = GuiaRouteImport.update({
   path: '/guia',
   getParentRoute: () => rootRouteImport,
 } as any)
+const InventarioRoute = InventarioRouteImport.update({
+  id: '/inventario',
+  path: '/inventario',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
@@ -71,6 +78,11 @@ const ContableIndexRoute = ContableIndexRouteImport.update({
 const ContableFacturasRoute = ContableFacturasRouteImport.update({
   id: '/contable/facturas',
   path: '/contable/facturas',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ContablePreciosRoute = ContablePreciosRouteImport.update({
+  id: '/contable/precios',
+  path: '/contable/precios',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GeneralIndexRoute = GeneralIndexRouteImport.update({
@@ -125,9 +137,11 @@ export interface FileRoutesByFullPath {
   '/comercial': typeof ComercialRoute
   '/cuenta': typeof CuentaRoute
   '/guia': typeof GuiaRoute
+  '/inventario': typeof InventarioRoute
   '/login': typeof LoginRoute
   '/unauthorized': typeof UnauthorizedRoute
   '/contable/facturas': typeof ContableFacturasRoute
+  '/contable/precios': typeof ContablePreciosRoute
   '/general/estadisticas': typeof GeneralEstadisticasRoute
   '/general/pedidos': typeof GeneralPedidosRoute
   '/general/usuarios': typeof GeneralUsuariosRoute
@@ -145,9 +159,11 @@ export interface FileRoutesByTo {
   '/comercial': typeof ComercialRoute
   '/cuenta': typeof CuentaRoute
   '/guia': typeof GuiaRoute
+  '/inventario': typeof InventarioRoute
   '/login': typeof LoginRoute
   '/unauthorized': typeof UnauthorizedRoute
   '/contable/facturas': typeof ContableFacturasRoute
+  '/contable/precios': typeof ContablePreciosRoute
   '/general/estadisticas': typeof GeneralEstadisticasRoute
   '/general/pedidos': typeof GeneralPedidosRoute
   '/general/usuarios': typeof GeneralUsuariosRoute
@@ -166,9 +182,11 @@ export interface FileRoutesById {
   '/comercial': typeof ComercialRoute
   '/cuenta': typeof CuentaRoute
   '/guia': typeof GuiaRoute
+  '/inventario': typeof InventarioRoute
   '/login': typeof LoginRoute
   '/unauthorized': typeof UnauthorizedRoute
   '/contable/facturas': typeof ContableFacturasRoute
+  '/contable/precios': typeof ContablePreciosRoute
   '/general/estadisticas': typeof GeneralEstadisticasRoute
   '/general/pedidos': typeof GeneralPedidosRoute
   '/general/usuarios': typeof GeneralUsuariosRoute
@@ -188,9 +206,11 @@ export interface FileRouteTypes {
     | '/comercial'
     | '/cuenta'
     | '/guia'
+    | '/inventario'
     | '/login'
     | '/unauthorized'
     | '/contable/facturas'
+    | '/contable/precios'
     | '/general/estadisticas'
     | '/general/pedidos'
     | '/general/usuarios'
@@ -208,9 +228,11 @@ export interface FileRouteTypes {
     | '/comercial'
     | '/cuenta'
     | '/guia'
+    | '/inventario'
     | '/login'
     | '/unauthorized'
     | '/contable/facturas'
+    | '/contable/precios'
     | '/general/estadisticas'
     | '/general/pedidos'
     | '/general/usuarios'
@@ -228,9 +250,11 @@ export interface FileRouteTypes {
     | '/comercial'
     | '/cuenta'
     | '/guia'
+    | '/inventario'
     | '/login'
     | '/unauthorized'
     | '/contable/facturas'
+    | '/contable/precios'
     | '/general/estadisticas'
     | '/general/pedidos'
     | '/general/usuarios'
@@ -249,9 +273,11 @@ export interface RootRouteChildren {
   ComercialRoute: typeof ComercialRoute
   CuentaRoute: typeof CuentaRoute
   GuiaRoute: typeof GuiaRoute
+  InventarioRoute: typeof InventarioRoute
   LoginRoute: typeof LoginRoute
   UnauthorizedRoute: typeof UnauthorizedRoute
   ContableFacturasRoute: typeof ContableFacturasRoute
+  ContablePreciosRoute: typeof ContablePreciosRoute
   GeneralEstadisticasRoute: typeof GeneralEstadisticasRoute
   GeneralPedidosRoute: typeof GeneralPedidosRoute
   GeneralUsuariosRoute: typeof GeneralUsuariosRoute
@@ -300,6 +326,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GuiaRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/inventario': {
+      id: '/inventario'
+      path: '/inventario'
+      fullPath: '/inventario'
+      preLoaderRoute: typeof InventarioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/login': {
       id: '/login'
       path: '/login'
@@ -326,6 +359,13 @@ declare module '@tanstack/react-router' {
       path: '/contable/facturas'
       fullPath: '/contable/facturas'
       preLoaderRoute: typeof ContableFacturasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/contable/precios': {
+      id: '/contable/precios'
+      path: '/contable/precios'
+      fullPath: '/contable/precios'
+      preLoaderRoute: typeof ContablePreciosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/general/': {
@@ -411,9 +451,11 @@ const rootRouteChildren: RootRouteChildren = {
   ComercialRoute: ComercialRoute,
   CuentaRoute: CuentaRoute,
   GuiaRoute: GuiaRoute,
+  InventarioRoute: InventarioRoute,
   LoginRoute: LoginRoute,
   UnauthorizedRoute: UnauthorizedRoute,
   ContableFacturasRoute: ContableFacturasRoute,
+  ContablePreciosRoute: ContablePreciosRoute,
   GeneralEstadisticasRoute: GeneralEstadisticasRoute,
   GeneralPedidosRoute: GeneralPedidosRoute,
   GeneralUsuariosRoute: GeneralUsuariosRoute,

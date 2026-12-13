@@ -11,8 +11,6 @@ import {
   formatCantidad,
   formatCOP,
   formatQtyInput,
-  PREFERENCIA_PESO_HINT,
-  PREFERENCIA_PESO_LABEL,
   type AppRole,
   type PedidoLinea,
 } from "@/lib/pedidos";
@@ -116,19 +114,16 @@ function CantidadRealPicker({
     <div className="mt-3 space-y-3 rounded-md border bg-background p-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            {mode === "ok" ? "Cantidad real pesada" : "Cantidad disponible"}
-          </p>
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Cantidad real pesada</p>
           <p className="text-3xl font-semibold tabular-nums leading-none">
             {value === "" ? "—" : value}
             <span className="ml-1 text-base font-medium text-muted-foreground">{unidad}</span>
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {mode === "ok"
-              ? porDebajo
-                ? `Pedido: ${formatCantidad(pedida, unidad)} · no te pases de ese peso`
-                : `Pedido: ${formatCantidad(pedida, unidad)} · ingresa lo que marca la balanza`
-              : `Pedido: ${formatCantidad(pedida, unidad)} · debe ser menor`}
+          <p className="mt-2 text-lg font-semibold leading-tight">
+            Pedido (nominal): {formatCantidad(pedida, unidad)}
+          </p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Ingresa lo que marca la balanza (puede ser un poco más o un poco menos).
             {" · "}
             {formatCOP(precioUnitario)} / {unidad}
           </p>
@@ -215,7 +210,7 @@ export function StockCheckPanel({ detail, role }: { detail: PedidoDetail; role: 
           nombre: l.nombre,
           cantidad_pedida: l.cantidad,
           unidad: l.unidad,
-          estado: row.estado,
+          estado: "ok" as const,
           cantidad_disponible:
             row.estado === "no_disponible" ? 0 : Number.isFinite(qty) && qty > 0 ? qty : 0,
         };
@@ -241,27 +236,9 @@ export function StockCheckPanel({ detail, role }: { detail: PedidoDetail; role: 
 
   const mutation = useMutation({
     mutationFn: async () => {
-      const pref = pedido.preferencia_peso;
       for (const a of ajustes) {
-        if (a.estado === "ok") {
-          if (!(a.cantidad_disponible > 0)) {
-            throw new Error(`Indica la cantidad real pesada para ${a.nombre}`);
-          }
-          if (pref === "por_debajo" && a.cantidad_disponible > a.cantidad_pedida) {
-            throw new Error(
-              `El cliente pidió peso por debajo del nominal. Para ${a.nombre} no te pases de ${formatCantidad(a.cantidad_pedida, a.unidad)}.`,
-            );
-          }
-          if (pref !== "por_debajo" && a.cantidad_disponible < a.cantidad_pedida) {
-            throw new Error(
-              `Para ${a.nombre} la cantidad pesada es menor a la pedida. Usa «Hay menos» en lugar de Disponible.`,
-            );
-          }
-        }
-        if (a.estado === "cantidad_menor") {
-          if (!(a.cantidad_disponible > 0 && a.cantidad_disponible < a.cantidad_pedida)) {
-            throw new Error(`Indica una cantidad menor a la pedida para ${a.nombre}`);
-          }
+        if (!(a.cantidad_disponible > 0)) {
+          throw new Error(`Indica la cantidad real pesada para ${a.nombre}`);
         }
       }
       if (isDemoMode()) {
@@ -308,11 +285,7 @@ export function StockCheckPanel({ detail, role }: { detail: PedidoDetail; role: 
       });
       await queryClient.invalidateQueries({ queryKey: key });
       void queryClient.invalidateQueries({ queryKey: ["pedidos"] });
-      toast.success(
-        result.hayProblemas
-          ? "Novedades de stock enviadas a Comercial. Ellos contactan al cliente y ajustan el pedido."
-          : "Stock OK. Pedido enviado a Comercial para marcar el pago.",
-      );
+      toast.success("Corte registrado. Pedido enviado a Comercial para marcar el pago.");
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
@@ -377,44 +350,16 @@ export function StockCheckPanel({ detail, role }: { detail: PedidoDetail; role: 
         Disponibilidad de stock
       </h3>
       <p className="mb-4 text-sm text-muted-foreground">
-        En <strong>Disponible</strong>, ingresa la cantidad real pesada en la balanza. Usa <strong>Hay menos</strong>{" "}
-        si no alcanza lo pedido, o <strong>No hay</strong> si falta el producto. Si todo está OK, pasa a Contable; si
-        hay faltantes, vuelve a Comercial.
+        Ingresa el peso real de la balanza. Puede quedar un poco por encima o por debajo del nominal.
       </p>
       <div className="mb-4 space-y-2">
-        {pedido.preferencia_peso ? (
-          <div
-            className={cn(
-              "rounded-md border px-3 py-2 text-sm",
-              pedido.preferencia_peso === "por_debajo"
-                ? "border-amber-500/40 bg-amber-500/10 text-amber-950"
-                : "border-sky-500/40 bg-sky-500/10 text-sky-950",
-            )}
-          >
-            <p className="font-semibold">
-              Preferencia del cliente: {PREFERENCIA_PESO_LABEL[pedido.preferencia_peso]}
-            </p>
-            <p className="mt-0.5 text-sm opacity-90">{PREFERENCIA_PESO_HINT[pedido.preferencia_peso]}</p>
-          </div>
-        ) : null}
-        <div className="rounded-md border-2 border-violet-500/45 bg-violet-500/10 px-3 py-2.5 text-sm text-violet-950">
-          <p className="font-semibold">Notas y novedades (léelas antes de pesar)</p>
-          <p className="mt-1 whitespace-pre-line text-sm opacity-95">
+        <div className="rounded-md border-2 border-violet-500/45 bg-violet-500/10 px-3 py-3 text-violet-950">
+          <p className="text-base font-semibold">Notas comerciales</p>
+          <p className="mt-1 whitespace-pre-line text-xl font-medium leading-snug opacity-95">
             {pedido.notas_comercial?.trim() ? pedido.notas_comercial.trim() : "Sin notas comerciales."}
           </p>
-          {pedido.novedades_carnicero?.trim() ? (
-            <p className="mt-2 border-t border-violet-500/25 pt-2 whitespace-pre-line text-sm opacity-95">
-              <span className="font-medium">Novedades previas: </span>
-              {pedido.novedades_carnicero.trim()}
-            </p>
-          ) : null}
         </div>
       </div>
-      {hayProblemas ? (
-        <p className="mb-4 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-sm text-amber-950">
-          Hay novedades: al confirmar, el pedido irá a <strong>Comercial → Por ajustar</strong>.
-        </p>
-      ) : null}
       <div className="space-y-3">
         {lineas.map((l) => {
           const row = rowFor(rows, l);
@@ -423,9 +368,11 @@ export function StockCheckPanel({ detail, role }: { detail: PedidoDetail; role: 
               <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
                 <div>
                   <p className="font-medium">{l.nombre}</p>
+                  <p className="mt-1 text-xl font-semibold tabular-nums">
+                    Pedido: {formatCantidad(l.cantidad, l.unidad)}
+                  </p>
                   <p className="font-mono text-xs text-muted-foreground">
-                    {l.codigo_plu} · pedido: {formatCantidad(l.cantidad, l.unidad)} ·{" "}
-                    {formatCOP(l.precio_unitario)}/{l.unidad}
+                    {l.codigo_plu} · {formatCOP(l.precio_unitario)}/{l.unidad}
                   </p>
                 </div>
                 <p className="text-xs text-muted-foreground">
@@ -435,59 +382,15 @@ export function StockCheckPanel({ detail, role }: { detail: PedidoDetail; role: 
                   </span>
                 </p>
               </div>
-              <div className="flex flex-wrap gap-2">
-                {(
-                  [
-                    ["ok", "Disponible"],
-                    ["cantidad_menor", "Hay menos"],
-                    ["no_disponible", "No hay"],
-                  ] as const
-                ).map(([value, label]) => (
-                  <Button
-                    key={value}
-                    type="button"
-                    size="sm"
-                    variant={row.estado === value ? (value === "ok" ? "success" : value === "no_disponible" ? "destructive" : "default") : "outline"}
-                    onClick={() =>
-                      setRows((prev) =>
-                        prev.map((r) =>
-                          r.linea_id === l.id
-                            ? {
-                                ...r,
-                                estado: value,
-                                cantidad_disponible:
-                                  value === "ok"
-                                    ? formatQtyInput(l.cantidad, l.unidad)
-                                    : value === "no_disponible"
-                                      ? formatQtyInput(0, l.unidad)
-                                      : r.estado === "cantidad_menor"
-                                        ? r.cantidad_disponible
-                                        : "",
-                              }
-                            : r,
-                        ),
-                      )
-                    }
-                  >
-                    {label}
-                  </Button>
-                ))}
-              </div>
-              {(row.estado === "ok" || row.estado === "cantidad_menor") && (
-                <CantidadRealPicker
-                  mode={row.estado}
-                  lineaId={l.id}
-                  pedida={l.cantidad}
-                  unidad={l.unidad}
-                  precioUnitario={l.precio_unitario}
-                  value={row.cantidad_disponible}
-                  onChange={(next) => setRows((prev) => setQty(prev, l.id, next))}
-                  porDebajo={pedido.preferencia_peso === "por_debajo"}
-                />
-              )}
-              {row.estado === "no_disponible" ? (
-                <p className="mt-2 text-sm text-muted-foreground">Valor de esta línea: {formatCOP(0)}</p>
-              ) : null}
+              <CantidadRealPicker
+                mode="ok"
+                lineaId={l.id}
+                pedida={l.cantidad}
+                unidad={l.unidad}
+                precioUnitario={l.precio_unitario}
+                value={row.cantidad_disponible}
+                onChange={(next) => setRows((prev) => setQty(prev, l.id, next))}
+              />
             </div>
           );
         })}
@@ -520,13 +423,8 @@ export function StockCheckPanel({ detail, role }: { detail: PedidoDetail; role: 
           Resumen al confirmar
         </p>
         <p className="text-muted-foreground">
-          {hayProblemas
-            ? "El pedido volverá a Comercial (Por ajustar) con el peso y el valor calculados, para que contacten al cliente."
-            : "Todo OK: el pedido pasa a Comercial con el valor real; ellos marcan «Pago listo»."}
+          El pedido pasa a Comercial con el valor del peso real; ellos marcan «Pago listo».
         </p>
-        {hayProblemas ? (
-          <pre className="mt-2 whitespace-pre-wrap font-sans text-muted-foreground">{novedades}</pre>
-        ) : null}
       </div>
 
       <div className="mt-4 flex justify-end">

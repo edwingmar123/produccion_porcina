@@ -14,6 +14,7 @@ import {
   type Pedido,
 } from "@/lib/pedidos";
 import { cn } from "@/lib/utils";
+import { TrazabilidadChips } from "@/components/pedido/trazabilidad";
 
 export type TimerMode = "cola" | "produccion" | "duracion" | "ninguno";
 
@@ -81,7 +82,10 @@ export function PedidosTable({
                 onClick={() => open(p.id)}
                 className="cursor-pointer border-b last:border-0 hover:bg-accent/50 [&>td]:px-3 [&>td]:py-2.5"
               >
-                <td className="font-mono text-xs font-semibold">{p.codigo}</td>
+                <td className="font-mono text-xs font-semibold">
+                  {p.codigo}
+                  <TrazabilidadChips pedido={p} className="mt-1 flex flex-col gap-1" />
+                </td>
                 <td className="max-w-56 truncate font-medium">{p.cliente_nombre}</td>
                 <td className="whitespace-nowrap font-mono text-xs text-muted-foreground">{p.cliente_telefono ?? "—"}</td>
                 <td className="whitespace-nowrap text-xs text-muted-foreground">
