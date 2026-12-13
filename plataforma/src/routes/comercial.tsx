@@ -11,11 +11,9 @@ import { pedidosQueryOptions, requireRole } from "@/lib/queries";
 
 /** Nuevos pedidos del bot / captura. */
 const POR_VERIFICAR: PedidoStatus[] = ["capturado"];
-/** Carnicero reportó faltantes: contactar cliente, editar y reenviar. */
-const POR_AJUSTAR: PedidoStatus[] = ["en_correccion"];
-/** Ya verificados por Comercial; esperan stock del Carnicero. */
+/** Ya verificados por Comercial; esperan desposte. */
 const VERIFICADOS: PedidoStatus[] = ["verificado_comercial"];
-/** Carnicero confirmó stock: cobrar y marcar pago listo. */
+/** Despostador confirmó pesos: cobrar y marcar pago listo. */
 const POR_COBRAR: PedidoStatus[] = ["stock_verificado"];
 /** Pago marcado: esperando Contable. */
 const ESPERA_CONTABLE: PedidoStatus[] = ["pago_marcado"];
@@ -23,8 +21,15 @@ const ESPERA_CONTABLE: PedidoStatus[] = ["pago_marcado"];
 const EN_PRODUCCION: PedidoStatus[] = ["liberado_produccion"];
 /** Legacy cobro WhatsApp / QR. */
 const EN_CIERRE: PedidoStatus[] = ["pago_solicitado", "comprobante_recibido"];
-/** Terminados: listo para despacho cierra el trabajo. */
-const HISTORICO: PedidoStatus[] = ["listo_despacho", "notificado_cliente", "archivado", "rechazado", "cancelado"];
+/** Terminados: listo para despacho cierra el trabajo. Incluye legacy en_correccion. */
+const HISTORICO: PedidoStatus[] = [
+  "listo_despacho",
+  "notificado_cliente",
+  "archivado",
+  "rechazado",
+  "cancelado",
+  "en_correccion",
+];
 
 export const Route = createFileRoute("/comercial")({
   ssr: false,
@@ -41,7 +46,6 @@ function ComercialPage() {
   const [tab, setTab] = useState("verificar");
   const allStatuses = [
     ...POR_VERIFICAR,
-    ...POR_AJUSTAR,
     ...VERIFICADOS,
     ...POR_COBRAR,
     ...ESPERA_CONTABLE,
@@ -63,8 +67,8 @@ function ComercialPage() {
           <>
             <p className="font-medium text-foreground">Pedidos nuevos que aún no has revisado.</p>
             <p>
-              Llegan del bot de WhatsApp o de una captura manual. Abre cada uno, revisa cliente, productos y
-              cantidades. Si todo cuadra, márcalo como verificado: ahí arranca el cronómetro de producción.
+              Revisa cliente, productos y stock disponible. Si todo cuadra, márcalo como verificado: se reserva
+              inventario y arranca el cronómetro.
             </p>
           </>
         ),
@@ -77,40 +81,20 @@ function ComercialPage() {
         ),
       },
       {
-        value: "ajustar",
-        label: "Por ajustar",
-        count: filter(POR_AJUSTAR).length,
-        hint: (
-          <>
-            <p className="font-medium text-foreground">El Carnicero encontró faltantes de stock.</p>
-            <p>
-              Contacta al cliente, edita cantidades o quita productos, y luego «Reenviar a carnicero».
-            </p>
-          </>
-        ),
-        content: (
-          <PedidosTable
-            pedidos={filter(POR_AJUSTAR)}
-            emptyTitle="Nada por ajustar"
-            emptyDescription="Cuando el Carnicero marque «hay menos» o «no hay», aparecerán aquí."
-          />
-        ),
-      },
-      {
         value: "verificados",
-        label: "En stock",
+        label: "En desposte",
         count: filter(VERIFICADOS).length,
         hint: (
           <>
             <p className="font-medium text-foreground">Ya los aprobaste; el cronómetro ya corre.</p>
-            <p>Esperan que el Carnicero pulse «Hecho». Luego aparecen en «Por cobrar» con el precio real.</p>
+            <p>Esperan que el despostador corte, empace y pulse «Hecho». Luego aparecen en «Por cobrar».</p>
           </>
         ),
         content: (
           <PedidosTable
             pedidos={filter(VERIFICADOS)}
-            emptyTitle="Nadie esperando stock"
-            emptyDescription="Cuando pulses «Pedido verificado» o «Reenviar a carnicero», aparecerán aquí."
+            emptyTitle="Nadie en desposte"
+            emptyDescription="Cuando pulses «Pedido verificado», aparecerán aquí."
             timer="produccion"
           />
         ),
@@ -121,7 +105,7 @@ function ComercialPage() {
         count: filter(POR_COBRAR).length,
         hint: (
           <>
-            <p className="font-medium text-foreground">Stock OK: cobra al cliente y marca «Pago listo».</p>
+            <p className="font-medium text-foreground">Desposte listo: cobra al cliente y marca «Pago listo».</p>
             <p>
               Abre el pedido, revisa cantidad real y valor a cobrar. Cuando el cliente pague, pulsa{" "}
               <strong>Pago listo</strong>. Contable deberá verificar el cobro.
@@ -132,7 +116,7 @@ function ComercialPage() {
           <PedidosTable
             pedidos={filter(POR_COBRAR)}
             emptyTitle="Nada por cobrar"
-            emptyDescription="Cuando el Carnicero pulse «Hecho», aparecerán aquí con el precio real."
+            emptyDescription="Cuando el despostador pulse «Hecho», aparecerán aquí con el precio real."
             timer="produccion"
           />
         ),

@@ -2,8 +2,8 @@ import { findTransition, type AppRole, type Comprobante, type Evento, type Pedid
 import type { Me, PedidoDetail, UserRow } from "@/lib/queries";
 
 const AUTH_KEY = "porcicola-demo-auth";
-/** v2: sin pedidos mock inventados; solo lo que llega del bot / pruebas reales. */
-const DATA_KEY = "porcicola-demo-data-v2";
+/** v3: inventario + códigos operario + trazabilidad comercial/despostador. */
+const DATA_KEY = "porcicola-demo-data-v3";
 
 export type DemoAuth = {
   userId: string;
@@ -33,18 +33,19 @@ function seedData(): DemoData {
   const t0 = now();
   const users: UserRow[] = (
     [
-      ["u-general", "Admin Demo", "admin@demo.local", "general"],
-      ["u-comercial", "Comercial Demo", "comercial@demo.local", "comercial"],
-      ["u-contable", "Contable Demo", "contable@demo.local", "contable"],
-      ["u-carnicero", "Despostador Demo", "carnicero@demo.local", "carnicero"],
-      ["u-inventario", "Inventario Demo", "inventario@demo.local", "inventario"],
+      ["u-general", "Admin Demo", "admin@demo.local", "general", "ADM-01"],
+      ["u-comercial", "Comercial Demo", "comercial@demo.local", "comercial", "COM-01"],
+      ["u-contable", "Contable Demo", "contable@demo.local", "contable", "CON-01"],
+      ["u-carnicero", "Despostador Demo", "carnicero@demo.local", "carnicero", "DES-01"],
+      ["u-inventario", "Inventario Demo", "inventario@demo.local", "inventario", "INV-01"],
     ] as const
-  ).map(([id, full_name, email, role]) => ({
+  ).map(([id, full_name, email, role, codigo_operario]) => ({
     id,
     full_name,
     email,
     active: true,
     created_at: t0,
+    codigo_operario,
     role,
   }));
 
@@ -103,11 +104,12 @@ export function setDemoAuth(auth: DemoAuth | null) {
 }
 
 export function demoMeFromAuth(auth: DemoAuth): Me {
+  const user = readData().users.find((u) => u.id === auth.userId);
   return {
     userId: auth.userId,
     email: auth.email,
     fullName: auth.fullName,
-    codigoOperario: null,
+    codigoOperario: user?.codigo_operario ?? null,
     role: auth.role,
     active: true,
   };
@@ -122,7 +124,8 @@ export const DEMO_ACCOUNTS: { role: AppRole; email: string; fullName: string; us
 ];
 
 export function loginDemoRole(role: AppRole) {
-  const acc = DEMO_ACCOUNTS.find((a) => a.role === role)!;
+  const acc = DEMO_ACCOUNTS.find((a) => a.role === role);
+  if (!acc) throw new Error(`Rol demo no disponible: ${role}`);
   setDemoAuth(acc);
   return demoMeFromAuth(acc);
 }
@@ -259,7 +262,7 @@ export function demoTransicionar(
   if (to === "verificado_comercial") {
     // Solo la 1ª verificación fija el inicio del cronómetro de producción
     if (!p.verified_at) p.verified_at = ts;
-    // Reenvío a carnicero: limpia marcas de stock previas para re-verificar
+    p.inventario_reservado = true;
     if (from === "en_correccion") {
       for (const l of data.lineas) {
         if (l.pedido_id === pedidoId) l.cantidad_real = null;
@@ -364,6 +367,11 @@ export function demoCrearPedido(
       cantidad_real: null,
     };
   });
+  const comercialNombre = auth?.role === "comercial" || auth?.role === "general" ? auth.fullName : null;
+  const comercialCodigo =
+    auth?.role === "comercial" || auth?.role === "general"
+      ? data.users.find((u) => u.id === auth.userId)?.codigo_operario ?? null
+      : null;
   const pedido: Pedido = {
     id,
     codigo,
@@ -382,6 +390,13 @@ export function demoCrearPedido(
     notas_contable: null,
     novedades_carnicero: null,
     preferencia_peso: preferenciaPeso ?? null,
+    comercial_id: comercialNombre ? auth?.userId ?? null : null,
+    comercial_nombre: comercialNombre,
+    comercial_codigo: comercialCodigo,
+    despostador_id: null,
+    despostador_nombre: null,
+    despostador_codigo: null,
+    inventario_reservado: false,
     verified_at: null,
     payment_requested_at: null,
     proof_received_at: null,
@@ -483,11 +498,7 @@ export function demoActualizarCantidadReal(lineaId: string, cantidad: number | n
   writeData(data);
 }
 
-/**
- * Carnicero confirma stock:
- * - Todo OK → stock_verificado (Contable)
- * - Faltantes / menos → en_correccion (Comercial ajusta con el cliente; sin WhatsApp automático)
- */
+/** Despostador confirma pesos reales → stock_verificado (sin reproceso por faltantes). */
 export function demoVerificarStock(
   pedidoId: string,
   ajustes: Array<{ linea_id: string; estado: "ok" | "no_disponible" | "cantidad_menor"; cantidad_disponible: number }>,
@@ -497,42 +508,56 @@ export function demoVerificarStock(
   const auth = getDemoAuth();
   const p = data.pedidos.find((x) => x.id === pedidoId);
   if (!p) throw new Error("Pedido no encontrado");
-  if (p.status !== "verificado_comercial") throw new Error("El pedido no está pendiente de verificación de stock");
+  if (p.status !== "verificado_comercial") throw new Error("El pedido no está pendiente de desposte");
   if (auth && auth.role !== "general" && auth.role !== "carnicero") {
-    throw new Error("Solo el carnicero puede verificar stock");
+    throw new Error("Solo el despostador puede confirmar el corte");
   }
   for (const a of ajustes) {
     const linea = data.lineas.find((l) => l.id === a.linea_id && l.pedido_id === pedidoId);
     if (!linea) continue;
-    if (a.estado === "ok") linea.cantidad_real = a.cantidad_disponible > 0 ? a.cantidad_disponible : linea.cantidad;
-    else if (a.estado === "no_disponible") linea.cantidad_real = 0;
-    else linea.cantidad_real = a.cantidad_disponible;
+    linea.cantidad_real = a.cantidad_disponible > 0 ? a.cantidad_disponible : linea.cantidad;
   }
-  const hayProblemas = ajustes.some((a) => a.estado !== "ok");
-  const to: PedidoStatus = hayProblemas ? "en_correccion" : "stock_verificado";
-  // Siempre recalcula el valor a cobrar según el peso real (también si hay faltantes → Comercial).
+  const to: PedidoStatus = "stock_verificado";
   const lineasPedido = data.lineas.filter((l) => l.pedido_id === pedidoId);
   p.monto_estimado = lineasPedido.reduce(
     (sum, l) => sum + Math.round((l.cantidad_real ?? l.cantidad) * l.precio_unitario),
     0,
   );
-  p.novedades_carnicero = novedades;
+  p.novedades_carnicero = novedades || null;
+  p.inventario_reservado = false;
   const from = p.status;
   const ts = now();
   p.status = to;
   p.status_changed_at = ts;
   p.updated_at = ts;
+  pushEvent(data, pedidoId, auth, "verificar_stock", from, to, novedades || "Corte y empacado");
+  writeData(data);
+  return getDemoPedidoDetail(pedidoId)!;
+}
+
+export function demoAsignarDespostador(pedidoId: string, userId: string) {
+  const data = readData();
+  const auth = getDemoAuth();
+  const p = data.pedidos.find((x) => x.id === pedidoId);
+  if (!p) throw new Error("Pedido no encontrado");
+  if (p.status !== "verificado_comercial") throw new Error("Solo se asigna un pedido pendiente de desposte");
+  const user = data.users.find((u) => u.id === userId && u.role === "carnicero");
+  if (!user) throw new Error("El usuario no es despostador");
+  p.despostador_id = user.id;
+  p.despostador_nombre = user.full_name;
+  p.despostador_codigo = user.codigo_operario;
+  p.updated_at = now();
   pushEvent(
     data,
     pedidoId,
     auth,
-    hayProblemas ? "stock_con_novedades" : "verificar_stock",
-    from,
-    to,
-    novedades,
+    "asignar_despostador",
+    null,
+    null,
+    `${user.full_name} (${user.codigo_operario ?? "sin código"})`,
   );
   writeData(data);
-  return getDemoPedidoDetail(pedidoId)!;
+  return p;
 }
 
 export function demoSetConfigPago(instrucciones: string, qrUrl: string) {

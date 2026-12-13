@@ -83,7 +83,7 @@ function PedidoDetailPage() {
       <DetailHeader pedido={pedido} />
       <div className="space-y-4 px-4 py-5 pb-28 md:px-8">
         <ProduccionPanel pedido={pedido} role={me.role} />
-        {/* Carnicero: notas arriba, junto al panel de stock / preferencia de peso */}
+        {/* Despostador: notas grandes arriba, junto al panel de corte/empacado */}
         {me.role === "carnicero" && <NotasPanel pedido={pedido} role={me.role} />}
         <PanelErrorBoundary title="El panel de stock falló">
           <StockCheckPanel detail={detail} role={me.role} />

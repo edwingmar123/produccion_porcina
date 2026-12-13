@@ -13,7 +13,7 @@ import { catalogoQueryOptions, requireRole } from "@/lib/queries";
 export const Route = createFileRoute("/inventario")({
   ssr: false,
   beforeLoad: async ({ context }) => {
-    const me = await requireRole(context.queryClient, ["inventario"]);
+    const me = await requireRole(context.queryClient, ["inventario", "general"]);
     return { me };
   },
   head: () => ({ meta: [{ title: "Inventario · Porcicola Ops" }] }),

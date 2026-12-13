@@ -41,11 +41,11 @@ const admin = createClient(url, key, {
 });
 
 const users = [
-  { email: "admin@porcicola.local", full_name: "Admin General", role: "general" },
-  { email: "comercial@porcicola.local", full_name: "Comercial", role: "comercial" },
-  { email: "contable@porcicola.local", full_name: "Contable", role: "contable" },
-  { email: "carnicero@porcicola.local", full_name: "Despostador", role: "carnicero" },
-  { email: "inventario@porcicola.local", full_name: "Inventario", role: "inventario" },
+  { email: "admin@porcicola.local", full_name: "Admin General", role: "general", codigo: "ADM-01" },
+  { email: "comercial@porcicola.local", full_name: "Comercial", role: "comercial", codigo: "COM-01" },
+  { email: "contable@porcicola.local", full_name: "Contable", role: "contable", codigo: "CON-01" },
+  { email: "carnicero@porcicola.local", full_name: "Despostador", role: "carnicero", codigo: "DES-01" },
+  { email: "inventario@porcicola.local", full_name: "Inventario", role: "inventario", codigo: "INV-01" },
 ];
 
 async function findUserIdByEmail(email) {
@@ -90,7 +90,13 @@ for (const u of users) {
     continue;
   }
 
-  await admin.from("profiles").upsert({ id: userId, full_name: u.full_name, email: u.email, active: true });
+  await admin.from("profiles").upsert({
+    id: userId,
+    full_name: u.full_name,
+    email: u.email,
+    active: true,
+    codigo_operario: u.codigo,
+  });
   const { error: roleErr } = await admin.from("user_roles").upsert(
     { user_id: userId, role: u.role },
     { onConflict: "user_id" },

@@ -13,8 +13,8 @@ import {
   productionRunningSince,
   type Pedido,
 } from "@/lib/pedidos";
-import { cn } from "@/lib/utils";
 import { TrazabilidadChips } from "@/components/pedido/trazabilidad";
+import { cn } from "@/lib/utils";
 
 export type TimerMode = "cola" | "produccion" | "duracion" | "ninguno";
 
@@ -66,7 +66,7 @@ export function PedidosTable({
             <tr className="[&>th]:label-caps [&>th]:px-3 [&>th]:py-2">
               <th>ID</th>
               <th>Cliente</th>
-              <th>Teléfono</th>
+              <th>Trazabilidad</th>
               <th>Origen</th>
               {showMoney && <th className="text-right">{moneyHeader}</th>}
               <th>Estado</th>
@@ -82,12 +82,16 @@ export function PedidosTable({
                 onClick={() => open(p.id)}
                 className="cursor-pointer border-b last:border-0 hover:bg-accent/50 [&>td]:px-3 [&>td]:py-2.5"
               >
-                <td className="font-mono text-xs font-semibold">
-                  {p.codigo}
-                  <TrazabilidadChips pedido={p} className="mt-1 flex flex-col gap-1" />
+                <td className="font-mono text-xs font-semibold">{p.codigo}</td>
+                <td className="max-w-40 truncate font-medium">
+                  {p.cliente_nombre}
+                  <span className="mt-0.5 block font-mono text-[10px] font-normal text-muted-foreground">
+                    {p.cliente_telefono ?? "—"}
+                  </span>
                 </td>
-                <td className="max-w-56 truncate font-medium">{p.cliente_nombre}</td>
-                <td className="whitespace-nowrap font-mono text-xs text-muted-foreground">{p.cliente_telefono ?? "—"}</td>
+                <td className="max-w-56">
+                  <TrazabilidadChips pedido={p} className="flex flex-col gap-1" />
+                </td>
                 <td className="whitespace-nowrap text-xs text-muted-foreground">
                   <span className="inline-flex items-center gap-1">
                     {p.origen === "bot" ? <Bot className="size-3.5" /> : <UserRound className="size-3.5" />}
@@ -131,6 +135,7 @@ export function PedidosTable({
                 <StatusBadge status={p.status} />
               </div>
               <p className="mt-1.5 font-medium">{p.cliente_nombre}</p>
+              <TrazabilidadChips pedido={p} className="mt-1.5 flex flex-wrap gap-1.5" />
               <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                 <span className="font-mono">{p.cliente_telefono ?? "—"}</span>
                 <span>{ORIGEN_LABEL[p.origen]}</span>

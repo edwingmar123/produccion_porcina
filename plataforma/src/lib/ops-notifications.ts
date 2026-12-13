@@ -107,32 +107,19 @@ export function alertForRole(role: AppRole | null | undefined, change: OpsNotify
   const { codigo, cliente, fromStatus, toStatus, novedades } = change;
   const quien = cliente?.trim() ? ` · ${cliente.trim()}` : "";
 
-  // Carnicero: llegó pedido para stock (paso 3)
+  // Despostador: llegó pedido para cortar/empacar
   if ((role === "carnicero" || role === "general") && toStatus === "verificado_comercial") {
     return {
-      title: "Nuevo pedido para stock",
-      body: `${codigo}${quien}: confirma disponibilidad y pulsa «Hecho».`,
+      title: "Nuevo pedido para despostaje",
+      body: `${codigo}${quien}: elige el pedido, pesa y pulsa «Hecho».`,
     };
   }
 
-  // Comercial: Carnicero cortó y empacó (stock OK)
+  // Comercial: Despostador cortó y empacó (stock OK)
   if ((role === "comercial" || role === "general") && toStatus === "stock_verificado" && fromStatus === "verificado_comercial") {
     return {
-      title: "Carnicero cortó y empacó",
-      body: `${codigo}${quien}: stock OK, pedido cortado y empacado. Ya puedes marcar «Pago listo».`,
-    };
-  }
-
-  // Comercial: Carnicero mandó a corrección (faltantes)
-  if (
-    (role === "comercial" || role === "general") &&
-    toStatus === "en_correccion" &&
-    fromStatus === "verificado_comercial"
-  ) {
-    const detalle = novedades?.trim() ? ` Detalle: ${novedades.trim()}` : "";
-    return {
-      title: "Carnicero mandó a corrección",
-      body: `${codigo}${quien}: reportó faltantes o novedades; el pedido volvió a Comercial.${detalle}`,
+      title: "Despostador cortó y empacó",
+      body: `${codigo}${quien}: pedido cortado y empacado. Ya puedes marcar «Pago listo».`,
     };
   }
 

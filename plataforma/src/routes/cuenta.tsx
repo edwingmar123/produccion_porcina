@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -32,36 +32,42 @@ function CuentaPage() {
   const { me } = Route.useRouteContext();
   const queryClient = useQueryClient();
   const needsCodigo = me.role === "comercial" || me.role === "carnicero";
-  const [nombre, setNombre] = useState(me.fullName ?? "");
-  const [codigo, setCodigo] = useState(me.codigoOperario ?? "");
+
+  const [fullName, setFullName] = useState(me.fullName || "");
+  const [codigo, setCodigo] = useState(me.codigoOperario || "");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [savingProfile, setSavingProfile] = useState(false);
+  const [loadingProfile, setLoadingProfile] = useState(false);
+  const [loadingPw, setLoadingPw] = useState(false);
+
+  useEffect(() => {
+    setFullName(me.fullName || "");
+    setCodigo(me.codigoOperario || "");
+  }, [me.fullName, me.codigoOperario]);
 
   async function saveProfile(e: React.FormEvent) {
     e.preventDefault();
-    setSavingProfile(true);
+    setLoadingProfile(true);
     try {
       if (isDemoMode()) {
-        toast.message("En modo demo el perfil no se guarda en Supabase.");
+        toast.message("En modo demo el perfil no se guarda en Auth.");
         return;
       }
       const { error } = await supabase.rpc("actualizar_perfil_operario", {
-        p_full_name: nombre,
-        p_codigo: codigo,
+        p_full_name: fullName.trim(),
+        p_codigo: codigo.trim() || (needsCodigo ? "" : "N/A"),
       });
       if (error) throw error;
-      await queryClient.invalidateQueries({ queryKey: ["me"] });
-      toast.success("Nombre y código guardados. Aparecerán en los pedidos.");
+      toast.success("Perfil actualizado");
+      void queryClient.invalidateQueries({ queryKey: meQueryOptions.queryKey });
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
-      setSavingProfile(false);
+      setLoadingProfile(false);
     }
   }
 
-  async function onSubmit(e: React.FormEvent) {
+  async function onPassword(e: React.FormEvent) {
     e.preventDefault();
     if (password.length < 4) {
       toast.error("La contraseña debe tener al menos 4 caracteres");
@@ -71,10 +77,10 @@ function CuentaPage() {
       toast.error("Las contraseñas no coinciden");
       return;
     }
-    setLoading(true);
+    setLoadingPw(true);
     try {
       if (isDemoMode()) {
-        toast.message("En modo demo no hay contraseña real. Desactiva VITE_DEMO_MODE para Auth.");
+        toast.message("En modo demo no hay contraseña real.");
         return;
       }
       const { error } = await supabase.auth.updateUser({ password });
@@ -85,36 +91,57 @@ function CuentaPage() {
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
-      setLoading(false);
+      setLoadingPw(false);
     }
   }
 
   return (
     <RoleLayout me={me}>
-      <PageHeader title="Mi cuenta" description="Identidad operativa y contraseña." />
+      <PageHeader
+        title="Mi cuenta"
+        description={
+          needsCodigo
+            ? "Nombre y código aparecen en la trazabilidad de cada pedido que crees o tomes."
+            : "Actualiza tu nombre y contraseña."
+        }
+      />
       <PageBody className="space-y-4">
-        {needsCodigo ? (
-          <Panel title="Nombre y código" className="max-w-md">
-            <p className="mb-3 text-sm text-muted-foreground">
-              Este nombre y código se muestran en cada etapa del pedido para saber quién lo creó o quién lo tomó.
-            </p>
-            <form onSubmit={saveProfile} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="op-nombre">Nombre</Label>
-                <Input id="op-nombre" required value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={120} />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="op-codigo">{me.role === "comercial" ? "Código de comercial" : "Código de despostador"}</Label>
-                <Input id="op-codigo" required value={codigo} onChange={(e) => setCodigo(e.target.value)} maxLength={40} placeholder="Ej. C-01" />
-              </div>
-              <Button type="submit" disabled={savingProfile}>
-                {savingProfile ? "Guardando…" : "Guardar identidad"}
-              </Button>
-            </form>
-          </Panel>
-        ) : null}
+        <Panel title="Nombre y código" className="max-w-md">
+          <form onSubmit={saveProfile} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="full-name">Nombre *</Label>
+              <Input
+                id="full-name"
+                required
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                maxLength={120}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="codigo">Código {needsCodigo ? "*" : "(opcional)"}</Label>
+              <Input
+                id="codigo"
+                required={needsCodigo}
+                value={codigo}
+                onChange={(e) => setCodigo(e.target.value)}
+                placeholder={me.role === "comercial" ? "Ej. COM-12" : me.role === "carnicero" ? "Ej. DES-03" : "Opcional"}
+                maxLength={40}
+              />
+              {needsCodigo ? (
+                <p className="text-xs text-muted-foreground">
+                  Este código viaja con el pedido en todas las etapas.
+                </p>
+              ) : null}
+            </div>
+            <Button type="submit" disabled={loadingProfile}>
+              {loadingProfile ? "Guardando…" : "Guardar perfil"}
+            </Button>
+          </form>
+        </Panel>
+
         <Panel title="Cambiar contraseña" className="max-w-md">
-          <form onSubmit={onSubmit} className="space-y-4">
+          <form onSubmit={onPassword} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="new-pw">Nueva contraseña</Label>
               <Input
@@ -139,8 +166,8 @@ function CuentaPage() {
                 onChange={(e) => setConfirm(e.target.value)}
               />
             </div>
-            <Button type="submit" disabled={loading}>
-              {loading ? "Guardando…" : "Guardar contraseña"}
+            <Button type="submit" disabled={loadingPw}>
+              {loadingPw ? "Guardando…" : "Guardar contraseña"}
             </Button>
           </form>
         </Panel>

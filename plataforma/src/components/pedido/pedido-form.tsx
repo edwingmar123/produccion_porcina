@@ -1,12 +1,13 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { CATALOGO, formatCOP, formatCantidad, type PreferenciaPeso, type Unidad } from "@/lib/pedidos";
-import type { CatalogoCorte } from "@/lib/queries";
+import { CATALOGO, formatCantidad, formatCOP, type PreferenciaPeso, type Unidad } from "@/lib/pedidos";
+import { catalogoQueryOptions, type CatalogoCorte } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 export type ClienteForm = {
@@ -44,20 +45,21 @@ export const emptyCliente: ClienteForm = {
   cliente_ciudad: "Medellín",
 };
 
-export function lineaFromCatalog(plu: string, cortes?: CatalogoCorte[]): LineaForm {
-  const fromDb = cortes?.find((c) => c.codigo_plu === plu);
-  if (fromDb) {
-    return {
-      codigo_plu: fromDb.codigo_plu,
-      nombre: fromDb.nombre,
-      cantidad: 1,
-      unidad: fromDb.unidad,
-      preparacion: "",
-      empaque: "",
-      precio_unitario: fromDb.precio,
-    };
-  }
-  const item = CATALOGO.find((c) => c.codigo_plu === plu) ?? CATALOGO[0]!;
+function fallbackCatalog(): CatalogoCorte[] {
+  return CATALOGO.map((c) => ({
+    codigo_plu: c.codigo_plu,
+    nombre: c.nombre,
+    unidad: c.unidad,
+    precio: c.precio,
+    stock: 999,
+    reserved: 0,
+    disponible: 999,
+    updated_at: new Date().toISOString(),
+  }));
+}
+
+export function lineaFromCatalog(plu: string, catalog: CatalogoCorte[]): LineaForm {
+  const item = catalog.find((c) => c.codigo_plu === plu) ?? catalog[0] ?? fallbackCatalog()[0]!;
   return {
     codigo_plu: item.codigo_plu,
     nombre: item.nombre,
@@ -75,27 +77,20 @@ export function PedidoForm({
   submitting,
   onSubmit,
   onCancel,
-  catalogo,
 }: {
   initial: PedidoFormValue;
   submitLabel: string;
   submitting?: boolean;
   onSubmit: (v: PedidoFormValue) => void;
   onCancel: () => void;
-  catalogo?: CatalogoCorte[];
 }) {
-  const cortes = catalogo?.length ? catalogo : CATALOGO.map((c) => ({
-    codigo_plu: c.codigo_plu,
-    nombre: c.nombre,
-    unidad: c.unidad,
-    precio: c.precio,
-    stock: 0,
-    reserved: 0,
-    disponible: Infinity,
-  }));
+  const catalogQ = useQuery(catalogoQueryOptions);
+  const catalog = catalogQ.data?.length ? catalogQ.data : fallbackCatalog();
+  const byPlu = useMemo(() => new Map(catalog.map((c) => [c.codigo_plu, c])), [catalog]);
+
   const [cliente, setCliente] = useState(initial.cliente);
   const [lineas, setLineas] = useState<LineaForm[]>(
-    initial.lineas.length ? initial.lineas : [lineaFromCatalog(cortes[0]?.codigo_plu ?? "PLU-201", catalogo)],
+    initial.lineas.length ? initial.lineas : [lineaFromCatalog("PLU-201", catalog)],
   );
   const [notas, setNotas] = useState(initial.notas);
   const [error, setError] = useState<string | null>(null);
@@ -104,18 +99,26 @@ export function PedidoForm({
   const setC = (k: keyof ClienteForm, v: string) => setCliente((c) => ({ ...c, [k]: v }));
   const setL = (i: number, patch: Partial<LineaForm>) => setLineas((ls) => ls.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
 
-  function disp(plu: string) {
-    const c = cortes.find((x) => x.codigo_plu === plu);
-    return c?.disponible ?? Infinity;
-  }
-
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!cliente.cliente_nombre.trim()) return setError("Escribe el nombre del cliente.");
     if (lineas.length === 0) return setError("Agrega al menos un producto.");
     if (lineas.some((l) => !(Number(l.cantidad) > 0))) return setError("Todas las cantidades deben ser mayores a cero.");
+    for (const l of lineas) {
+      const c = byPlu.get(l.codigo_plu);
+      if (c && Number(l.cantidad) > c.disponible + 0.0001) {
+        return setError(
+          `No hay suficiente ${l.nombre}: disponible ${formatCantidad(c.disponible, l.unidad)}, pedido ${formatCantidad(Number(l.cantidad), l.unidad)}.`,
+        );
+      }
+    }
     setError(null);
-    onSubmit({ cliente, lineas, notas, preferencia_peso: null });
+    // Precios del catálogo (comercial no los edita)
+    const withCatalogPrices = lineas.map((l) => {
+      const c = byPlu.get(l.codigo_plu);
+      return { ...l, precio_unitario: c?.precio ?? l.precio_unitario };
+    });
+    onSubmit({ cliente, lineas: withCatalogPrices, notas, preferencia_peso: null });
   }
 
   return (
@@ -151,38 +154,48 @@ export function PedidoForm({
       <fieldset>
         <div className="mb-2 flex items-center justify-between">
           <legend className="label-caps">Productos</legend>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => setLineas((ls) => [...ls, lineaFromCatalog(cortes[3]?.codigo_plu ?? "PLU-204", catalogo)])}
-          >
+          <Button type="button" size="sm" variant="outline" onClick={() => setLineas((ls) => [...ls, lineaFromCatalog("PLU-204", catalog)])}>
             <Plus /> Agregar producto
           </Button>
         </div>
+        <p className="mb-2 text-xs text-muted-foreground">
+          Los precios los fija Contable. El stock lo actualiza Inventario; si no alcanza, avísale al cliente antes de crear.
+        </p>
         <div className="space-y-2">
           {lineas.map((l, i) => {
-            const available = disp(l.codigo_plu);
-            const over = Number.isFinite(available) && Number(l.cantidad) > available + 0.0001;
+            const stock = byPlu.get(l.codigo_plu);
+            const insuficiente = stock != null && Number(l.cantidad) > stock.disponible + 0.0001;
             return (
-              <div key={i} className="grid grid-cols-2 gap-2 rounded-md border bg-muted/40 p-2.5 sm:grid-cols-12">
+              <div
+                key={i}
+                className={cn(
+                  "grid grid-cols-2 gap-2 rounded-md border bg-muted/40 p-2.5 sm:grid-cols-12",
+                  insuficiente && "border-destructive/50 bg-destructive/5",
+                )}
+              >
                 <div className="col-span-2 sm:col-span-4">
                   <Label className="text-xs">Producto</Label>
                   <Select
                     value={l.codigo_plu}
                     onValueChange={(plu) => {
-                      const c = lineaFromCatalog(plu, catalogo);
-                      setL(i, { codigo_plu: c.codigo_plu, nombre: c.nombre, unidad: c.unidad, precio_unitario: c.precio_unitario });
+                      const c = lineaFromCatalog(plu, catalog);
+                      setL(i, {
+                        codigo_plu: c.codigo_plu,
+                        nombre: c.nombre,
+                        unidad: c.unidad,
+                        precio_unitario: c.precio_unitario,
+                      });
                     }}
                   >
                     <SelectTrigger aria-label="Producto">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {cortes.map((c) => (
+                      {catalog.map((c) => (
                         <SelectItem key={c.codigo_plu} value={c.codigo_plu}>
-                          {c.nombre}
-                          {Number.isFinite(c.disponible) ? ` · ${formatCantidad(c.disponible, c.unidad)} disp.` : ""}
+                          <span className="font-mono text-xs text-muted-foreground">{c.codigo_plu}</span> {c.nombre}
+                          {" · "}
+                          <span className="text-xs">disp. {formatCantidad(c.disponible, c.unidad)}</span>
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -197,12 +210,15 @@ export function PedidoForm({
                     value={l.cantidad}
                     onChange={(e) => setL(i, { cantidad: Number(e.target.value) })}
                   />
+                  {stock ? (
+                    <p className={cn("mt-0.5 text-[11px]", insuficiente ? "font-medium text-destructive" : "text-muted-foreground")}>
+                      Disp: {formatCantidad(stock.disponible, l.unidad)}
+                    </p>
+                  ) : null}
                 </div>
                 <div className="sm:col-span-2">
                   <Label className="text-xs">Precio unit. (fijo)</Label>
-                  <p className="flex h-10 items-center rounded-md border bg-muted/60 px-3 text-sm tabular-nums">
-                    {formatCOP(l.precio_unitario)}
-                  </p>
+                  <Input type="text" readOnly value={formatCOP(l.precio_unitario)} className="bg-muted" />
                 </div>
                 <div className="sm:col-span-2">
                   <Label className="text-xs">Preparación</Label>
@@ -223,13 +239,6 @@ export function PedidoForm({
                     <Trash2 />
                   </Button>
                 </div>
-                <div className={cn("col-span-2 sm:col-span-12 text-xs", over ? "font-medium text-destructive" : "text-muted-foreground")}>
-                  {Number.isFinite(available)
-                    ? over
-                      ? `No hay esa cantidad: disponible ${formatCantidad(available, l.unidad)}. Avísale al cliente antes de crear el pedido.`
-                      : `Disponible en inventario: ${formatCantidad(available, l.unidad)}`
-                    : "Inventario aún no cargado"}
-                </div>
               </div>
             );
           })}
@@ -241,7 +250,7 @@ export function PedidoForm({
 
       <div>
         <Label htmlFor="f-notas">Notas comerciales</Label>
-        <Textarea id="f-notas" value={notas} onChange={(e) => setNotas(e.target.value)} maxLength={1000} rows={3} />
+        <Textarea id="f-notas" value={notas} onChange={(e) => setNotas(e.target.value)} maxLength={1000} rows={2} />
       </div>
 
       {error && <p className="text-sm text-destructive">{error}</p>}

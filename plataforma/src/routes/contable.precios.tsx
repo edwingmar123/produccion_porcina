@@ -13,7 +13,7 @@ import { catalogoQueryOptions, requireRole } from "@/lib/queries";
 export const Route = createFileRoute("/contable/precios")({
   ssr: false,
   beforeLoad: async ({ context }) => {
-    const me = await requireRole(context.queryClient, ["contable"]);
+    const me = await requireRole(context.queryClient, ["contable", "general"]);
     return { me };
   },
   head: () => ({ meta: [{ title: "Precios · Contable" }] }),

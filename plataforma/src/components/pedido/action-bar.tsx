@@ -43,7 +43,7 @@ const BY_ACCION: Record<string, Omit<ActionDef, "id" | "to">> = {
     label: "Pedido verificado",
     icon: <CheckCircle2 />,
     variant: "default",
-    successToast: "Pedido verificado. Pasa al Carnicero para confirmar stock.",
+    successToast: "Pedido verificado. Pasa a Despostaje para cortar y empacar.",
   },
   verificar_stock: {
     label: "Hecho",
@@ -141,12 +141,12 @@ function buildAction(status: PedidoStatus, accion: string, to: PedidoStatus): Ac
   if (status === "en_correccion" && accion === "verificar_pedido") {
     return {
       ...base,
-      label: "Reenviar a carnicero",
-      successToast: "Pedido actualizado. Vuelve al Carnicero para confirmar stock.",
+      label: "Reenviar a despostaje",
+      successToast: "Pedido actualizado. Vuelve a Despostaje.",
       confirm: {
-        title: "¿Reenviar a carnicero?",
+        title: "¿Reenviar a despostaje?",
         description:
-          "Confirma que ya hablaste con el cliente y actualizaste cantidades o quitaste productos. El Carnicero volverá a verificar stock.",
+          "Confirma que ya hablaste con el cliente y actualizaste cantidades o quitaste productos. El despostador volverá a cortar y empacar.",
       },
     };
   }
@@ -198,7 +198,7 @@ function readOnlyMessage(role: AppRole | null, status: PedidoStatus) {
   if (role === "carnicero")
     return "Tu parte terminó al confirmar stock. Comercial y Contable siguen el pedido.";
   if (role === "contable" && status === "verificado_comercial")
-    return "Esperando que el Carnicero confirme stock («Hecho»).";
+    return "Esperando que el despostador corte y empaque («Hecho»).";
   if (role === "comercial" && status === "stock_verificado")
     return "Cobra al cliente y pulsa «Pago listo» (botón verde arriba o abajo).";
   if (role === "comercial" && status === "pago_marcado")

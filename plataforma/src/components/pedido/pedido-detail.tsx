@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Bot, Clock, FileText, MessageCircle, Pencil, Timer, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -36,9 +36,9 @@ import {
   type Pedido,
   type PedidoLinea,
 } from "@/lib/pedidos";
-import { catalogoQueryOptions, getSignedComprobanteUrl, type PedidoDetail } from "@/lib/queries";
+import { getSignedComprobanteUrl, type PedidoDetail } from "@/lib/queries";
+import { TrazabilidadChips } from "@/components/pedido/trazabilidad";
 import { cn } from "@/lib/utils";
-import { TrazabilidadChips } from "./trazabilidad";
 
 export function DetailHeader({ pedido }: { pedido: Pedido }) {
   const stamps: [string, string | null][] = [
@@ -63,8 +63,8 @@ export function DetailHeader({ pedido }: { pedido: Pedido }) {
         <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
           <Clock className="size-3.5" /> En este estado: <LiveTimer since={pedido.status_changed_at} className="font-mono" />
         </span>
-        <TrazabilidadChips pedido={pedido} />
       </div>
+      <TrazabilidadChips pedido={pedido} className="mt-3 flex flex-wrap gap-2" />
       <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-4 lg:grid-cols-8">
         {stamps.map(([label, v]) => (
           <div key={label}>
@@ -461,12 +461,23 @@ function NotaEditable({
 
 export function NotasPanel({ pedido, role }: { pedido: Pedido; role: AppRole | null }) {
   const closed = ["archivado", "rechazado", "cancelado"].includes(pedido.status);
+  const notasGrandes = role === "carnicero";
   return (
     <Panel title="Notas y novedades">
       <div className="space-y-4">
-        <div>
-          <p className="text-xs text-muted-foreground">Notas comerciales</p>
-          <p className={cn("mt-0.5 whitespace-pre-line text-sm", !pedido.notas_comercial && "text-muted-foreground/60")}>{pedido.notas_comercial || "—"}</p>
+        <div className={cn(notasGrandes && "rounded-md border-2 border-violet-500/40 bg-violet-500/10 px-3 py-3")}>
+          <p className={cn("text-xs text-muted-foreground", notasGrandes && "font-semibold uppercase tracking-wide text-violet-900")}>
+            Notas comerciales
+          </p>
+          <p
+            className={cn(
+              "mt-1 whitespace-pre-line",
+              notasGrandes ? "text-lg font-medium leading-snug text-violet-950" : "text-sm",
+              !pedido.notas_comercial && "text-muted-foreground/60",
+            )}
+          >
+            {pedido.notas_comercial || "—"}
+          </p>
         </div>
         {role !== "carnicero" && (
           <NotaEditable
@@ -481,10 +492,10 @@ export function NotasPanel({ pedido, role }: { pedido: Pedido; role: AppRole | n
         <NotaEditable
           pedidoId={pedido.id}
           campo="novedades_carnicero"
-          label="Novedades del carnicero"
+          label="Novedades del despostador"
           value={pedido.novedades_carnicero}
-          editable={(role === "carnicero" || role === "general") && pedido.status === "liberado_produccion"}
-          placeholder="Faltantes de stock, diferencias de peso, cambios de corte…"
+          editable={(role === "carnicero" || role === "general") && pedido.status === "verificado_comercial"}
+          placeholder="Opcional: observación al empacar…"
         />
       </div>
     </Panel>
@@ -531,7 +542,6 @@ export function Timeline({ eventos }: { eventos: Evento[] }) {
 export function EditPedidoDialog({ detail, open, onOpenChange }: { detail: PedidoDetail; open: boolean; onOpenChange: (o: boolean) => void }) {
   const { pedido, lineas } = detail;
   const queryClient = useQueryClient();
-  const catalogoQ = useQuery(catalogoQueryOptions);
   const m = useMutation({
     mutationFn: async (v: PedidoFormValue) => {
       if (isDemoMode()) {
@@ -591,7 +601,6 @@ export function EditPedidoDialog({ detail, open, onOpenChange }: { detail: Pedid
               notas: pedido.notas_comercial ?? "",
               preferencia_peso: pedido.preferencia_peso,
             }}
-            catalogo={catalogoQ.data}
             submitLabel="Guardar cambios"
             submitting={m.isPending}
             onSubmit={(v) => m.mutate(v)}
