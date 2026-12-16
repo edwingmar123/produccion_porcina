@@ -5,6 +5,7 @@ import { RoleLayout } from "@/components/layout/role-layout";
 import { PageBody, PageHeader, PageSkeleton } from "@/components/common/page";
 import { PedidosTable } from "@/components/common/pedidos-table";
 import { QueueTabs } from "@/components/common/queue-tabs";
+import { DiaDisponibilidadPanel } from "@/components/ops/dia-disponibilidad-panel";
 import { CrearPedidoDemoButton, CrearPedidoManualButton } from "@/components/pedido/crear-pedido";
 import type { PedidoStatus } from "@/lib/pedidos";
 import { pedidosQueryOptions, requireRole } from "@/lib/queries";
@@ -199,7 +200,16 @@ function ComercialPage() {
           </>
         }
       />
-      <PageBody>{q.isLoading ? <PageSkeleton /> : <QueueTabs queues={queues} value={tab} onChange={setTab} />}</PageBody>
+      <PageBody>
+        {q.isLoading ? (
+          <PageSkeleton />
+        ) : (
+          <div className="space-y-6">
+            <DiaDisponibilidadPanel title="Disponible para vender (proyección)" />
+            <QueueTabs queues={queues} value={tab} onChange={setTab} />
+          </div>
+        )}
+      </PageBody>
     </RoleLayout>
   );
 }

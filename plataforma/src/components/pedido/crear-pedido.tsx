@@ -39,6 +39,10 @@ function buildDemoPedido() {
       preparacion: pick(["", "Porcionado", "En cubos", "Para asar"]),
       empaque: pick(["Bolsa", "Bandeja", "Bolsa al vacío"]),
       precio_unitario: c.precio,
+      precio_carne_kg: c.precio,
+      servicio_codigo: null,
+      servicio_nombre: null,
+      servicio_precio_kg: 0,
     })),
   };
 }

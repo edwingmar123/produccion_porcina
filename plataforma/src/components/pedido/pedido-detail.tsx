@@ -219,6 +219,7 @@ export function LineasPanel({ detail, role }: { detail: PedidoDetail; role: AppR
               <th>Producto</th>
               <th className="text-right">Cantidad</th>
               {showReal && <th className="text-right">Cant. real</th>}
+              <th>Servicio</th>
               <th>Preparación</th>
               <th>Empaque</th>
               {showMoneyCols && <th className="text-right">Precio / u</th>}
@@ -245,6 +246,11 @@ export function LineasPanel({ detail, role }: { detail: PedidoDetail; role: AppR
                     )}
                   </td>
                 )}
+                <td className="text-muted-foreground">
+                  {l.servicio_nombre
+                    ? `${l.servicio_nombre}${l.servicio_precio_kg ? ` (${formatCOP(l.servicio_precio_kg)}/kg)` : ""}`
+                    : "Ninguno"}
+                </td>
                 <td className="text-muted-foreground">{l.preparacion || "—"}</td>
                 <td className="text-muted-foreground">{l.empaque || "—"}</td>
                 {showMoneyCols && (
@@ -597,6 +603,10 @@ export function EditPedidoDialog({ detail, open, onOpenChange }: { detail: Pedid
                 preparacion: l.preparacion ?? "",
                 empaque: l.empaque ?? "",
                 precio_unitario: l.precio_unitario,
+                precio_carne_kg: l.precio_carne_kg ?? l.precio_unitario - (l.servicio_precio_kg ?? 0),
+                servicio_codigo: l.servicio_codigo ?? null,
+                servicio_nombre: l.servicio_nombre ?? null,
+                servicio_precio_kg: l.servicio_precio_kg ?? 0,
               })),
               notas: pedido.notas_comercial ?? "",
               preferencia_peso: pedido.preferencia_peso,

@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CATALOGO, formatCantidad, formatCOP, type PreferenciaPeso, type Unidad } from "@/lib/pedidos";
-import { catalogoQueryOptions, type CatalogoCorte } from "@/lib/queries";
+import { catalogoQueryOptions, serviciosQueryOptions, type CatalogoCorte } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 export type ClienteForm = {
@@ -27,6 +27,10 @@ export type LineaForm = {
   preparacion: string;
   empaque: string;
   precio_unitario: number;
+  precio_carne_kg: number;
+  servicio_codigo: string | null;
+  servicio_nombre: string | null;
+  servicio_precio_kg: number;
 };
 
 export type PedidoFormValue = {
@@ -68,7 +72,15 @@ export function lineaFromCatalog(plu: string, catalog: CatalogoCorte[]): LineaFo
     preparacion: "",
     empaque: "",
     precio_unitario: item.precio,
+    precio_carne_kg: item.precio,
+    servicio_codigo: null,
+    servicio_nombre: null,
+    servicio_precio_kg: 0,
   };
+}
+
+function precioLinea(carne: number, servicio: number) {
+  return Number(carne || 0) + Number(servicio || 0);
 }
 
 export function PedidoForm({
@@ -85,17 +97,27 @@ export function PedidoForm({
   onCancel: () => void;
 }) {
   const catalogQ = useQuery(catalogoQueryOptions);
+  const srvQ = useQuery(serviciosQueryOptions);
   const catalog = catalogQ.data?.length ? catalogQ.data : fallbackCatalog();
+  const servicios = srvQ.data ?? [];
   const byPlu = useMemo(() => new Map(catalog.map((c) => [c.codigo_plu, c])), [catalog]);
+  const defaultPlu = catalog[0]?.codigo_plu ?? "1611";
 
   const [cliente, setCliente] = useState(initial.cliente);
   const [lineas, setLineas] = useState<LineaForm[]>(
-    initial.lineas.length ? initial.lineas : [lineaFromCatalog("PLU-201", catalog)],
+    initial.lineas.length ? initial.lineas : [lineaFromCatalog(defaultPlu, catalog)],
   );
+  const [cantidadText, setCantidadText] = useState<Record<number, string>>(() => {
+    const init = initial.lineas.length ? initial.lineas : [lineaFromCatalog(defaultPlu, catalog)];
+    return Object.fromEntries(init.map((l, i) => [i, l.cantidad > 0 ? String(l.cantidad) : ""]));
+  });
   const [notas, setNotas] = useState(initial.notas);
   const [error, setError] = useState<string | null>(null);
 
-  const total = lineas.reduce((acc, l) => acc + Math.round((Number(l.cantidad) || 0) * (Number(l.precio_unitario) || 0)), 0);
+  const total = lineas.reduce(
+    (acc, l) => acc + Math.round((Number(l.cantidad) || 0) * precioLinea(l.precio_carne_kg, l.servicio_precio_kg)),
+    0,
+  );
   const setC = (k: keyof ClienteForm, v: string) => setCliente((c) => ({ ...c, [k]: v }));
   const setL = (i: number, patch: Partial<LineaForm>) => setLineas((ls) => ls.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
 
@@ -108,15 +130,25 @@ export function PedidoForm({
       const c = byPlu.get(l.codigo_plu);
       if (c && Number(l.cantidad) > c.disponible + 0.0001) {
         return setError(
-          `No hay suficiente ${l.nombre}: disponible ${formatCantidad(c.disponible, l.unidad)}, pedido ${formatCantidad(Number(l.cantidad), l.unidad)}.`,
+          `No hay suficiente ${l.nombre}: disponible para vender ${formatCantidad(c.disponible, l.unidad)}, pedido ${formatCantidad(Number(l.cantidad), l.unidad)}.`,
         );
       }
     }
     setError(null);
-    // Precios del catálogo (comercial no los edita)
     const withCatalogPrices = lineas.map((l) => {
       const c = byPlu.get(l.codigo_plu);
-      return { ...l, precio_unitario: c?.precio ?? l.precio_unitario };
+      const carne = c?.precio ?? l.precio_carne_kg;
+      const srv = l.servicio_codigo ? (servicios.find((s) => s.codigo === l.servicio_codigo)?.precio_por_kg ?? l.servicio_precio_kg) : 0;
+      const srvNombre = l.servicio_codigo
+        ? (servicios.find((s) => s.codigo === l.servicio_codigo)?.nombre ?? l.servicio_nombre)
+        : null;
+      return {
+        ...l,
+        precio_carne_kg: carne,
+        servicio_precio_kg: srv,
+        servicio_nombre: srvNombre,
+        precio_unitario: precioLinea(carne, srv),
+      };
     });
     onSubmit({ cliente, lineas: withCatalogPrices, notas, preferencia_peso: null });
   }
@@ -154,17 +186,29 @@ export function PedidoForm({
       <fieldset>
         <div className="mb-2 flex items-center justify-between">
           <legend className="label-caps">Productos</legend>
-          <Button type="button" size="sm" variant="outline" onClick={() => setLineas((ls) => [...ls, lineaFromCatalog("PLU-204", catalog)])}>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setLineas((ls) => {
+                const next = [...ls, lineaFromCatalog(defaultPlu, catalog)];
+                setCantidadText((t) => ({ ...t, [next.length - 1]: "1" }));
+                return next;
+              });
+            }}
+          >
             <Plus /> Agregar producto
           </Button>
         </div>
         <p className="mb-2 text-xs text-muted-foreground">
-          Los precios los fija Contable. El stock lo actualiza Inventario; si no alcanza, avísale al cliente antes de crear.
+          Los precios los fija el admin. Disponible = proyección − vendido. El servicio se cobra por kilo y se guarda al crear el pedido.
         </p>
         <div className="space-y-2">
           {lineas.map((l, i) => {
             const stock = byPlu.get(l.codigo_plu);
             const insuficiente = stock != null && Number(l.cantidad) > stock.disponible + 0.0001;
+            const unitPrice = precioLinea(l.precio_carne_kg, l.servicio_precio_kg);
             return (
               <div
                 key={i}
@@ -183,7 +227,11 @@ export function PedidoForm({
                         codigo_plu: c.codigo_plu,
                         nombre: c.nombre,
                         unidad: c.unidad,
-                        precio_unitario: c.precio_unitario,
+                        precio_carne_kg: c.precio_carne_kg,
+                        precio_unitario: precioLinea(c.precio_carne_kg, l.servicio_precio_kg),
+                        servicio_codigo: c.unidad === "KG" ? l.servicio_codigo : null,
+                        servicio_nombre: c.unidad === "KG" ? l.servicio_nombre : null,
+                        servicio_precio_kg: c.unidad === "KG" ? l.servicio_precio_kg : 0,
                       });
                     }}
                   >
@@ -204,25 +252,81 @@ export function PedidoForm({
                 <div className="sm:col-span-2">
                   <Label className="text-xs">Cantidad ({l.unidad === "KG" ? "kg" : "und"})</Label>
                   <Input
-                    type="number"
-                    step={l.unidad === "KG" ? "0.1" : "1"}
-                    min="0"
-                    value={l.cantidad}
-                    onChange={(e) => setL(i, { cantidad: Number(e.target.value) })}
+                    type="text"
+                    inputMode="decimal"
+                    value={cantidadText[i] ?? (l.cantidad > 0 ? String(l.cantidad) : "")}
+                    onChange={(e) => {
+                      let raw = e.target.value.replace(",", ".");
+                      if (raw !== "" && !/^\d*\.?\d*$/.test(raw)) return;
+                      // Evita ceros a la izquierda: 05 → 5; mantiene 0.5
+                      if (/^0\d/.test(raw)) raw = String(Number(raw));
+                      setCantidadText((t) => ({ ...t, [i]: raw }));
+                      if (raw === "" || raw === ".") {
+                        setL(i, { cantidad: 0 });
+                        return;
+                      }
+                      const n = Number(raw);
+                      if (!Number.isNaN(n) && n >= 0) setL(i, { cantidad: n });
+                    }}
+                    onBlur={() => {
+                      const n = Number(cantidadText[i] ?? l.cantidad);
+                      const clean = !Number.isNaN(n) && n > 0 ? String(n) : "";
+                      setCantidadText((t) => ({ ...t, [i]: clean }));
+                      setL(i, { cantidad: clean === "" ? 0 : Number(clean) });
+                    }}
                   />
                   {stock ? (
                     <p className={cn("mt-0.5 text-[11px]", insuficiente ? "font-medium text-destructive" : "text-muted-foreground")}>
-                      Disp: {formatCantidad(stock.disponible, l.unidad)}
+                      Disp. vender: {formatCantidad(stock.disponible, l.unidad)}
                     </p>
                   ) : null}
                 </div>
                 <div className="sm:col-span-2">
-                  <Label className="text-xs">Precio unit. (fijo)</Label>
-                  <Input type="text" readOnly value={formatCOP(l.precio_unitario)} className="bg-muted" />
+                  <Label className="text-xs">Precio / {l.unidad === "KG" ? "kg" : "und"}</Label>
+                  <Input type="text" readOnly value={formatCOP(unitPrice)} className="bg-muted" />
+                  {l.servicio_codigo ? (
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      carne {formatCOP(l.precio_carne_kg)} + srv {formatCOP(l.servicio_precio_kg)}
+                    </p>
+                  ) : null}
                 </div>
                 <div className="sm:col-span-2">
-                  <Label className="text-xs">Preparación</Label>
-                  <Input value={l.preparacion} placeholder="Ej. filetes" onChange={(e) => setL(i, { preparacion: e.target.value })} maxLength={120} />
+                  <Label className="text-xs">Servicios</Label>
+                  <Select
+                    value={l.servicio_codigo ?? "none"}
+                    disabled={l.unidad !== "KG"}
+                    onValueChange={(v) => {
+                      if (v === "none") {
+                        setL(i, {
+                          servicio_codigo: null,
+                          servicio_nombre: null,
+                          servicio_precio_kg: 0,
+                          precio_unitario: precioLinea(l.precio_carne_kg, 0),
+                        });
+                        return;
+                      }
+                      const s = servicios.find((x) => x.codigo === v);
+                      const srv = s?.precio_por_kg ?? 0;
+                      setL(i, {
+                        servicio_codigo: v,
+                        servicio_nombre: s?.nombre ?? null,
+                        servicio_precio_kg: srv,
+                        precio_unitario: precioLinea(l.precio_carne_kg, srv),
+                      });
+                    }}
+                  >
+                    <SelectTrigger aria-label="Servicios">
+                      <SelectValue placeholder="Ninguno" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Ninguno</SelectItem>
+                      {servicios.map((s) => (
+                        <SelectItem key={s.codigo} value={s.codigo}>
+                          {s.nombre} · {formatCOP(s.precio_por_kg)}/kg
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="flex items-end gap-1 sm:col-span-2">
                   <div className="flex-1">
@@ -234,7 +338,18 @@ export function PedidoForm({
                     size="icon"
                     variant="ghost"
                     aria-label={`Quitar ${l.nombre}`}
-                    onClick={() => setLineas((ls) => ls.filter((_, idx) => idx !== i))}
+                    onClick={() => {
+                      setLineas((ls) => ls.filter((_, idx) => idx !== i));
+                      setCantidadText((t) => {
+                        const next: Record<number, string> = {};
+                        Object.entries(t).forEach(([k, v]) => {
+                          const ki = Number(k);
+                          if (ki < i) next[ki] = v;
+                          else if (ki > i) next[ki - 1] = v;
+                        });
+                        return next;
+                      });
+                    }}
                   >
                     <Trash2 />
                   </Button>
@@ -274,6 +389,10 @@ export function lineasToPayload(lineas: LineaForm[]) {
     unidad: l.unidad,
     preparacion: l.preparacion.trim(),
     empaque: l.empaque.trim(),
-    precio_unitario: Number(l.precio_unitario),
+    precio_unitario: precioLinea(l.precio_carne_kg, l.servicio_precio_kg),
+    precio_carne_kg: Number(l.precio_carne_kg),
+    servicio_codigo: l.servicio_codigo,
+    servicio_nombre: l.servicio_nombre,
+    servicio_precio_kg: Number(l.servicio_precio_kg || 0),
   }));
 }

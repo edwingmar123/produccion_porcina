@@ -84,6 +84,31 @@ export type CatalogoCorte = {
   reserved: number;
   disponible: number;
   updated_at: string;
+  precio_updated_at?: string;
+};
+
+export type CatalogoServicio = {
+  codigo: string;
+  nombre: string;
+  precio_por_kg: number;
+  updated_at: string;
+};
+
+export type DiaDisponibilidadRow = {
+  fecha_ops: string;
+  fecha_proyeccion: string;
+  codigo_plu: string;
+  nombre: string;
+  unidad: "KG" | "UND";
+  existen: number;
+  desposte: number;
+  proyectado: number;
+  vendido: number;
+  disponible: number;
+  real_kg: number;
+  desfase: number;
+  avance_pct: number;
+  proyeccion_updated_at: string;
 };
 
 export const meQueryOptions = queryOptions({
@@ -120,22 +145,66 @@ export const catalogoQueryOptions = queryOptions({
   queryFn: async (): Promise<CatalogoCorte[]> => {
     if (isDemoMode()) {
       const { CATALOGO } = await import("@/lib/pedidos");
-      return CATALOGO.map((c) => ({
-        codigo_plu: c.codigo_plu,
-        nombre: c.nombre,
-        unidad: c.unidad,
-        precio: c.precio,
-        stock: 100,
-        reserved: 0,
-        disponible: 100,
-        updated_at: new Date().toISOString(),
-      }));
+      const { demoGetPreciosMeta, demoDiaDisponibilidad } = await import("@/lib/proyeccion-demo");
+      const meta = demoGetPreciosMeta();
+      const disp = new Map(demoDiaDisponibilidad().map((r) => [r.codigo_plu, r.disponible]));
+      return CATALOGO.map((c) => {
+        const precio = meta.precios[c.codigo_plu] ?? c.precio;
+        const disponible = disp.get(c.codigo_plu) ?? 0;
+        return {
+          codigo_plu: c.codigo_plu,
+          nombre: c.nombre,
+          unidad: c.unidad,
+          precio,
+          stock: disponible,
+          reserved: 0,
+          disponible,
+          updated_at: meta.updatedAt,
+          precio_updated_at: meta.updatedAt,
+        };
+      });
     }
     const { data, error } = await supabase.from("catalogo_cortes").select("*").order("nombre");
     if (error) throw error;
+    const dispRes = await supabase.rpc("dia_disponibilidad");
+    const disp = new Map((dispRes.data ?? []).map((r) => [r.codigo_plu, Number(r.disponible)]));
+    const hasProy = !dispRes.error && (dispRes.data?.length ?? 0) > 0;
     return (data ?? []).map((c) => ({
       ...c,
-      disponible: Math.max(Number(c.stock) - Number(c.reserved), 0),
+      // Comercial vende sobre proyección; sin proyección → 0
+      disponible: hasProy ? (disp.get(c.codigo_plu) ?? 0) : 0,
+    }));
+  },
+});
+
+export const serviciosQueryOptions = queryOptions({
+  queryKey: ["catalogo-servicios"],
+  staleTime: 15_000,
+  queryFn: async (): Promise<CatalogoServicio[]> => {
+    if (isDemoMode()) {
+      const { demoGetServicios } = await import("@/lib/proyeccion-demo");
+      return demoGetServicios();
+    }
+    const { data, error } = await supabase.from("catalogo_servicios").select("*").order("codigo");
+    if (error) throw error;
+    return data ?? [];
+  },
+});
+
+export const diaDisponibilidadQueryOptions = queryOptions({
+  queryKey: ["dia-disponibilidad"],
+  staleTime: 5_000,
+  refetchInterval: isDemoMode() ? 5_000 : false,
+  queryFn: async (): Promise<DiaDisponibilidadRow[]> => {
+    if (isDemoMode()) {
+      const { demoDiaDisponibilidad } = await import("@/lib/proyeccion-demo");
+      return demoDiaDisponibilidad();
+    }
+    const { data, error } = await supabase.rpc("dia_disponibilidad");
+    if (error) throw error;
+    return (data ?? []).map((r) => ({
+      ...r,
+      unidad: r.unidad as "KG" | "UND",
     }));
   },
 });

@@ -40,6 +40,8 @@ function navFor(role: AppRole): NavGroup[] {
             { to: "/general", label: "Panel", icon: <LayoutDashboard />, exact: true },
             { to: "/general/pedidos", label: "Todos los pedidos", icon: <ListOrdered /> },
             { to: "/general/estadisticas", label: "Estadísticas", icon: <BarChart3 /> },
+            { to: "/general/precios", label: "Precios", icon: <Tag /> },
+            { to: "/general/proyeccion", label: "Proyección", icon: <Package /> },
             { to: "/general/usuarios", label: "Usuarios", icon: <Users /> },
           ],
         },
@@ -62,7 +64,6 @@ function navFor(role: AppRole): NavGroup[] {
           items: [
             { to: "/contable", label: "Mis colas", icon: <Calculator />, exact: true },
             { to: "/contable/facturas", label: "Facturas", icon: <FileSpreadsheet /> },
-            { to: "/contable/precios", label: "Precios", icon: <Tag /> },
             cuenta,
             guia,
           ],

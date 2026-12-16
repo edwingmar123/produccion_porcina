@@ -1,4 +1,5 @@
 import type { Database } from "@/integrations/supabase/types";
+import { PRODUCTOS_REALES } from "@/lib/catalogo-real";
 
 export type AppRole = Database["public"]["Enums"]["app_role"];
 export type PedidoStatus = Database["public"]["Enums"]["pedido_status"];
@@ -222,20 +223,12 @@ export function productionRunningSince(p: Pick<Pedido, "verified_at" | "prep_don
 }
 
 export type CatalogItem = { codigo_plu: string; nombre: string; unidad: Unidad; precio: number };
-export const CATALOGO: CatalogItem[] = [
-  { codigo_plu: "PLU-201", nombre: "Lomo sin hueso", unidad: "KG", precio: 26000 },
-  { codigo_plu: "PLU-202", nombre: "Chuleta ahumada", unidad: "KG", precio: 24000 },
-  { codigo_plu: "PLU-203", nombre: "Chuleta fresca", unidad: "KG", precio: 21000 },
-  { codigo_plu: "PLU-204", nombre: "Costilla", unidad: "KG", precio: 19000 },
-  { codigo_plu: "PLU-205", nombre: "Bondiola", unidad: "KG", precio: 23000 },
-  { codigo_plu: "PLU-206", nombre: "Tocino", unidad: "KG", precio: 17000 },
-  { codigo_plu: "PLU-207", nombre: "Pernil", unidad: "KG", precio: 20000 },
-  { codigo_plu: "PLU-208", nombre: "Solomito", unidad: "KG", precio: 32000 },
-  { codigo_plu: "PLU-209", nombre: "Molida", unidad: "KG", precio: 18000 },
-  { codigo_plu: "PLU-210", nombre: "Manitas", unidad: "UND", precio: 4500 },
-  { codigo_plu: "PLU-211", nombre: "Espinazo", unidad: "KG", precio: 12000 },
-  { codigo_plu: "PLU-212", nombre: "Chorizo", unidad: "UND", precio: 3500 },
-];
+export const CATALOGO: CatalogItem[] = PRODUCTOS_REALES.map((p) => ({
+  codigo_plu: p.codigo_plu,
+  nombre: p.nombre,
+  unidad: p.unidad,
+  precio: p.precio,
+}));
 
 const copFormatter = new Intl.NumberFormat("es-CO", {
   style: "currency",

@@ -11,6 +11,8 @@ export function useRealtimePedidos() {
     if (isDemoMode()) {
       const id = setInterval(() => {
         void queryClient.invalidateQueries({ queryKey: ["pedidos"] });
+        void queryClient.invalidateQueries({ queryKey: ["dia-disponibilidad"] });
+        void queryClient.invalidateQueries({ queryKey: ["catalogo-cortes"] });
       }, 5_000);
       return () => clearInterval(id);
     }
@@ -21,12 +23,20 @@ export function useRealtimePedidos() {
       timer = setTimeout(() => {
         void queryClient.invalidateQueries({ queryKey: ["pedidos"] });
         void queryClient.invalidateQueries({ queryKey: ["pedido"] });
+        void queryClient.invalidateQueries({ queryKey: ["dia-disponibilidad"] });
+        void queryClient.invalidateQueries({ queryKey: ["catalogo-cortes"] });
+        void queryClient.invalidateQueries({ queryKey: ["catalogo-servicios"] });
       }, 300);
     };
     const channel = supabase
       .channel(`pedidos-live-${Math.random().toString(36).slice(2)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "pedidos" }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "pedido_eventos" }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "proyeccion_dia" }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "proyeccion_dia_lineas" }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "inventario_real_registros" }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "catalogo_cortes" }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "catalogo_servicios" }, refresh)
       .subscribe();
     return () => {
       clearTimeout(timer);

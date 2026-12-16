@@ -41,6 +41,10 @@ function mapLineas(body: EnlacePedidoBody, pedidoId: string): { lineas: PedidoLi
       preparacion: prepBits.join(" · ") || null,
       empaque: empaqueToText(p.empaque),
       precio_unitario: precio,
+      precio_carne_kg: precio,
+      servicio_codigo: null,
+      servicio_nombre: null,
+      servicio_precio_kg: 0,
       cantidad_real: null,
     };
   });

@@ -1,9 +1,10 @@
 import { findTransition, type AppRole, type Comprobante, type Evento, type Pedido, type PedidoLinea, type PedidoStatus } from "@/lib/pedidos";
 import type { Me, PedidoDetail, UserRow } from "@/lib/queries";
+import { demoAddVendido, demoCheckDisponible, demoRemoveVendido } from "@/lib/proyeccion-demo";
 
 const AUTH_KEY = "porcicola-demo-auth";
-/** v3: inventario + códigos operario + trazabilidad comercial/despostador. */
-const DATA_KEY = "porcicola-demo-data-v3";
+/** v4: catálogo real + servicios + proyección. */
+const DATA_KEY = "porcicola-demo-data-v4";
 
 export type DemoAuth = {
   userId: string;
@@ -260,14 +261,28 @@ export function demoTransicionar(
   p.status_changed_at = ts;
   p.updated_at = ts;
   if (to === "verificado_comercial") {
+    const lineasPedido = data.lineas.filter((l) => l.pedido_id === pedidoId);
+    const check = demoCheckDisponible(
+      lineasPedido.map((l) => ({ codigo_plu: l.codigo_plu, nombre: l.nombre, cantidad: l.cantidad })),
+    );
+    if (!check.ok) throw new Error(check.message);
     // Solo la 1ª verificación fija el inicio del cronómetro de producción
     if (!p.verified_at) p.verified_at = ts;
     p.inventario_reservado = true;
+    demoAddVendido(
+      pedidoId,
+      lineasPedido.map((l) => ({ codigo_plu: l.codigo_plu, cantidad: l.cantidad })),
+      p.verified_at,
+    );
     if (from === "en_correccion") {
       for (const l of data.lineas) {
         if (l.pedido_id === pedidoId) l.cantidad_real = null;
       }
     }
+  }
+  if (to === "rechazado" || to === "cancelado" || (to === "en_correccion" && from === "verificado_comercial") || (to === "capturado" && from === "en_correccion")) {
+    demoRemoveVendido(pedidoId);
+    p.inventario_reservado = false;
   }
   if (to === "pago_solicitado") p.payment_requested_at = ts;
   if (to === "pago_marcado") {
@@ -364,6 +379,10 @@ export function demoCrearPedido(
       preparacion: (l.preparacion as string) || null,
       empaque: (l.empaque as string) || null,
       precio_unitario: precio,
+      precio_carne_kg: l.precio_carne_kg != null ? Number(l.precio_carne_kg) : precio,
+      servicio_codigo: (l.servicio_codigo as string) || null,
+      servicio_nombre: (l.servicio_nombre as string) || null,
+      servicio_precio_kg: Number(l.servicio_precio_kg ?? 0),
       cantidad_real: null,
     };
   });
@@ -462,6 +481,10 @@ export function demoActualizarPedido(
         preparacion: (l.preparacion as string) || null,
         empaque: (l.empaque as string) || null,
         precio_unitario: precio,
+        precio_carne_kg: l.precio_carne_kg != null ? Number(l.precio_carne_kg) : precio,
+        servicio_codigo: (l.servicio_codigo as string) || null,
+        servicio_nombre: (l.servicio_nombre as string) || null,
+        servicio_precio_kg: Number(l.servicio_precio_kg ?? 0),
         cantidad_real: null,
       });
     });

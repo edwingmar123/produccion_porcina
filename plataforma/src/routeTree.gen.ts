@@ -23,6 +23,8 @@ import { Route as ContablePreciosRouteImport } from './routes/contable.precios'
 import { Route as GeneralIndexRouteImport } from './routes/general/index'
 import { Route as GeneralEstadisticasRouteImport } from './routes/general/estadisticas'
 import { Route as GeneralPedidosRouteImport } from './routes/general/pedidos'
+import { Route as GeneralPreciosRouteImport } from './routes/general/precios'
+import { Route as GeneralProyeccionRouteImport } from './routes/general/proyeccion'
 import { Route as GeneralUsuariosRouteImport } from './routes/general/usuarios'
 import { Route as PedidosIdRouteImport } from './routes/pedidos/$id'
 import { Route as ApiEnlaceAvisoPagoRouteImport } from './routes/api/enlace/aviso-pago'
@@ -100,6 +102,16 @@ const GeneralPedidosRoute = GeneralPedidosRouteImport.update({
   path: '/general/pedidos',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GeneralPreciosRoute = GeneralPreciosRouteImport.update({
+  id: '/general/precios',
+  path: '/general/precios',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GeneralProyeccionRoute = GeneralProyeccionRouteImport.update({
+  id: '/general/proyeccion',
+  path: '/general/proyeccion',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const GeneralUsuariosRoute = GeneralUsuariosRouteImport.update({
   id: '/general/usuarios',
   path: '/general/usuarios',
@@ -144,6 +156,8 @@ export interface FileRoutesByFullPath {
   '/contable/precios': typeof ContablePreciosRoute
   '/general/estadisticas': typeof GeneralEstadisticasRoute
   '/general/pedidos': typeof GeneralPedidosRoute
+  '/general/precios': typeof GeneralPreciosRoute
+  '/general/proyeccion': typeof GeneralProyeccionRoute
   '/general/usuarios': typeof GeneralUsuariosRoute
   '/pedidos/$id': typeof PedidosIdRoute
   '/contable/': typeof ContableIndexRoute
@@ -166,6 +180,8 @@ export interface FileRoutesByTo {
   '/contable/precios': typeof ContablePreciosRoute
   '/general/estadisticas': typeof GeneralEstadisticasRoute
   '/general/pedidos': typeof GeneralPedidosRoute
+  '/general/precios': typeof GeneralPreciosRoute
+  '/general/proyeccion': typeof GeneralProyeccionRoute
   '/general/usuarios': typeof GeneralUsuariosRoute
   '/pedidos/$id': typeof PedidosIdRoute
   '/contable': typeof ContableIndexRoute
@@ -189,6 +205,8 @@ export interface FileRoutesById {
   '/contable/precios': typeof ContablePreciosRoute
   '/general/estadisticas': typeof GeneralEstadisticasRoute
   '/general/pedidos': typeof GeneralPedidosRoute
+  '/general/precios': typeof GeneralPreciosRoute
+  '/general/proyeccion': typeof GeneralProyeccionRoute
   '/general/usuarios': typeof GeneralUsuariosRoute
   '/pedidos/$id': typeof PedidosIdRoute
   '/contable/': typeof ContableIndexRoute
@@ -213,6 +231,8 @@ export interface FileRouteTypes {
     | '/contable/precios'
     | '/general/estadisticas'
     | '/general/pedidos'
+    | '/general/precios'
+    | '/general/proyeccion'
     | '/general/usuarios'
     | '/pedidos/$id'
     | '/contable/'
@@ -235,6 +255,8 @@ export interface FileRouteTypes {
     | '/contable/precios'
     | '/general/estadisticas'
     | '/general/pedidos'
+    | '/general/precios'
+    | '/general/proyeccion'
     | '/general/usuarios'
     | '/pedidos/$id'
     | '/contable'
@@ -257,6 +279,8 @@ export interface FileRouteTypes {
     | '/contable/precios'
     | '/general/estadisticas'
     | '/general/pedidos'
+    | '/general/precios'
+    | '/general/proyeccion'
     | '/general/usuarios'
     | '/pedidos/$id'
     | '/contable/'
@@ -280,6 +304,8 @@ export interface RootRouteChildren {
   ContablePreciosRoute: typeof ContablePreciosRoute
   GeneralEstadisticasRoute: typeof GeneralEstadisticasRoute
   GeneralPedidosRoute: typeof GeneralPedidosRoute
+  GeneralPreciosRoute: typeof GeneralPreciosRoute
+  GeneralProyeccionRoute: typeof GeneralProyeccionRoute
   GeneralUsuariosRoute: typeof GeneralUsuariosRoute
   PedidosIdRoute: typeof PedidosIdRoute
   ContableIndexRoute: typeof ContableIndexRoute
@@ -389,6 +415,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GeneralPedidosRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/general/precios': {
+      id: '/general/precios'
+      path: '/general/precios'
+      fullPath: '/general/precios'
+      preLoaderRoute: typeof GeneralPreciosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/general/proyeccion': {
+      id: '/general/proyeccion'
+      path: '/general/proyeccion'
+      fullPath: '/general/proyeccion'
+      preLoaderRoute: typeof GeneralProyeccionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/general/usuarios': {
       id: '/general/usuarios'
       path: '/general/usuarios'
@@ -458,6 +498,8 @@ const rootRouteChildren: RootRouteChildren = {
   ContablePreciosRoute: ContablePreciosRoute,
   GeneralEstadisticasRoute: GeneralEstadisticasRoute,
   GeneralPedidosRoute: GeneralPedidosRoute,
+  GeneralPreciosRoute: GeneralPreciosRoute,
+  GeneralProyeccionRoute: GeneralProyeccionRoute,
   GeneralUsuariosRoute: GeneralUsuariosRoute,
   PedidosIdRoute: PedidosIdRoute,
   ContableIndexRoute: ContableIndexRoute,

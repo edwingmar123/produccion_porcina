@@ -131,7 +131,11 @@ export type Database = {
           orden: number
           pedido_id: string
           precio_unitario: number
+          precio_carne_kg: number | null
           preparacion: string | null
+          servicio_codigo: string | null
+          servicio_nombre: string | null
+          servicio_precio_kg: number
           unidad: Database["public"]["Enums"]["unidad_medida"]
         }
         Insert: {
@@ -144,7 +148,11 @@ export type Database = {
           orden?: number
           pedido_id: string
           precio_unitario?: number
+          precio_carne_kg?: number | null
           preparacion?: string | null
+          servicio_codigo?: string | null
+          servicio_nombre?: string | null
+          servicio_precio_kg?: number
           unidad?: Database["public"]["Enums"]["unidad_medida"]
         }
         Update: {
@@ -157,7 +165,11 @@ export type Database = {
           orden?: number
           pedido_id?: string
           precio_unitario?: number
+          precio_carne_kg?: number | null
           preparacion?: string | null
+          servicio_codigo?: string | null
+          servicio_nombre?: string | null
+          servicio_precio_kg?: number
           unidad?: Database["public"]["Enums"]["unidad_medida"]
         }
         Relationships: [
@@ -287,6 +299,7 @@ export type Database = {
           nombre: string
           unidad: Database["public"]["Enums"]["unidad_medida"]
           precio: number
+          precio_updated_at: string
           stock: number
           reserved: number
           updated_at: string
@@ -296,6 +309,7 @@ export type Database = {
           nombre: string
           unidad?: Database["public"]["Enums"]["unidad_medida"]
           precio?: number
+          precio_updated_at?: string
           stock?: number
           reserved?: number
           updated_at?: string
@@ -305,9 +319,109 @@ export type Database = {
           nombre?: string
           unidad?: Database["public"]["Enums"]["unidad_medida"]
           precio?: number
+          precio_updated_at?: string
           stock?: number
           reserved?: number
           updated_at?: string
+        }
+        Relationships: []
+      }
+      catalogo_servicios: {
+        Row: {
+          codigo: string
+          nombre: string
+          precio_por_kg: number
+          updated_at: string
+        }
+        Insert: {
+          codigo: string
+          nombre: string
+          precio_por_kg?: number
+          updated_at?: string
+        }
+        Update: {
+          codigo?: string
+          nombre?: string
+          precio_por_kg?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      proyeccion_dia: {
+        Row: {
+          fecha: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          fecha: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          fecha?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      proyeccion_dia_lineas: {
+        Row: {
+          fecha: string
+          codigo_plu: string
+          nombre: string
+          unidad: Database["public"]["Enums"]["unidad_medida"]
+          existen: number
+          desposte: number
+          proyectado: number
+        }
+        Insert: {
+          fecha: string
+          codigo_plu: string
+          nombre: string
+          unidad?: Database["public"]["Enums"]["unidad_medida"]
+          existen?: number
+          desposte?: number
+          proyectado?: number
+        }
+        Update: {
+          fecha?: string
+          codigo_plu?: string
+          nombre?: string
+          unidad?: Database["public"]["Enums"]["unidad_medida"]
+          existen?: number
+          desposte?: number
+          proyectado?: number
+        }
+        Relationships: []
+      }
+      inventario_real_registros: {
+        Row: {
+          id: string
+          fecha: string
+          codigo_plu: string
+          kilos: number
+          nota: string | null
+          created_by: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          fecha: string
+          codigo_plu: string
+          kilos: number
+          nota?: string | null
+          created_by?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          fecha?: string
+          codigo_plu?: string
+          kilos?: number
+          nota?: string | null
+          created_by?: string | null
+          created_at?: string
         }
         Relationships: []
       }
@@ -486,6 +600,41 @@ export type Database = {
       contable_set_precio: {
         Args: { p_plu: string; p_precio: number }
         Returns: Database["public"]["Tables"]["catalogo_cortes"]["Row"]
+      }
+      admin_set_precio: {
+        Args: { p_plu: string; p_precio: number }
+        Returns: Database["public"]["Tables"]["catalogo_cortes"]["Row"]
+      }
+      admin_set_servicio_precio: {
+        Args: { p_codigo: string; p_precio: number }
+        Returns: Database["public"]["Tables"]["catalogo_servicios"]["Row"]
+      }
+      admin_upsert_proyeccion: {
+        Args: { p_fecha: string; p_lineas: Json }
+        Returns: Database["public"]["Tables"]["proyeccion_dia"]["Row"]
+      }
+      dia_disponibilidad: {
+        Args: { p_fecha?: string }
+        Returns: {
+          fecha_ops: string
+          fecha_proyeccion: string
+          codigo_plu: string
+          nombre: string
+          unidad: Database["public"]["Enums"]["unidad_medida"]
+          existen: number
+          desposte: number
+          proyectado: number
+          vendido: number
+          disponible: number
+          real_kg: number
+          desfase: number
+          avance_pct: number
+          proyeccion_updated_at: string
+        }[]
+      }
+      inventario_registrar_real: {
+        Args: { p_codigo_plu: string; p_kilos: number; p_fecha?: string; p_nota?: string }
+        Returns: Database["public"]["Tables"]["inventario_real_registros"]["Row"]
       }
       inventario_set_stock: {
         Args: { p_plu: string; p_stock: number }
