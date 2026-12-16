@@ -28,7 +28,7 @@ function mapLineas(body: EnlacePedidoBody, pedidoId: string): { lineas: PedidoLi
   const lineas: PedidoLinea[] = body.productos.map((p, i) => {
     const unidad: PedidoLinea["unidad"] = p.unidad === "UND" ? "UND" : "KG";
     const precio = resolvePrecio(p.codigo, p.precio_unitario);
-    monto += Math.round(p.cantidad * precio);
+    if (unidad !== "UND") monto += Math.round(p.cantidad * precio);
     const prepBits = [preparacionToText(p.preparacion), p.observaciones?.trim()].filter(Boolean);
     return {
       id: uid(),

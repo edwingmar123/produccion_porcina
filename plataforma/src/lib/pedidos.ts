@@ -194,11 +194,19 @@ export function pedidoMontoEsSegunPeso(p: Pick<Pedido, "status" | "novedades_car
   );
 }
 
-export function lineaSubtotalPedido(l: Pick<PedidoLinea, "cantidad" | "precio_unitario">) {
+/** Precio siempre es $/kg. Por unidad el cobro sale del peso real en despostaje. */
+export function lineaSubtotalPedido(l: Pick<PedidoLinea, "cantidad" | "unidad" | "precio_unitario">) {
+  if (l.unidad === "UND") return 0;
   return Math.round(l.cantidad * l.precio_unitario);
 }
 
-export function lineaSubtotalReal(l: Pick<PedidoLinea, "cantidad" | "cantidad_real" | "precio_unitario">) {
+export function lineaSubtotalReal(
+  l: Pick<PedidoLinea, "cantidad" | "cantidad_real" | "unidad" | "precio_unitario">,
+) {
+  if (l.unidad === "UND") {
+    if (l.cantidad_real == null) return 0;
+    return Math.round(l.cantidad_real * l.precio_unitario);
+  }
   const qty = l.cantidad_real != null ? l.cantidad_real : l.cantidad;
   return Math.round(qty * l.precio_unitario);
 }

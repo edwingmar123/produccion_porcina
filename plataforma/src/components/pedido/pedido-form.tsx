@@ -121,10 +121,11 @@ export function PedidoForm({
   const [notas, setNotas] = useState(initial.notas);
   const [error, setError] = useState<string | null>(null);
 
-  const total = lineas.reduce(
-    (acc, l) => acc + Math.round((Number(l.cantidad) || 0) * precioLinea(l.precio_carne_kg, l.servicio_precio_kg)),
-    0,
-  );
+  const total = lineas.reduce((acc, l) => {
+    if (l.unidad === "UND") return acc; // cobro según peso real en despostaje
+    return acc + Math.round((Number(l.cantidad) || 0) * precioLinea(l.precio_carne_kg, l.servicio_precio_kg));
+  }, 0);
+  const tieneUnd = lineas.some((l) => l.unidad === "UND");
   const setC = (k: keyof ClienteForm, v: string) => setCliente((c) => ({ ...c, [k]: v }));
   const setL = (i: number, patch: Partial<LineaForm>) => setLineas((ls) => ls.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
 
@@ -136,6 +137,7 @@ export function PedidoForm({
     if (lineas.length === 0) return setError("Agrega al menos un producto.");
     if (lineas.some((l) => !(Number(l.cantidad) > 0))) return setError("Todas las cantidades deben ser mayores a cero.");
     for (const l of lineas) {
+      if (l.unidad === "UND") continue; // disponible de proyección está en kg; und se pesa en despostaje
       const c = byPlu.get(l.codigo_plu);
       if (c && Number(l.cantidad) > c.disponible + 0.0001) {
         return setError(
@@ -147,15 +149,21 @@ export function PedidoForm({
     const withCatalogPrices = lineas.map((l) => {
       const c = byPlu.get(l.codigo_plu);
       const carne = c?.precio ?? l.precio_carne_kg;
-      const srv = l.servicio_codigo ? (servicios.find((s) => s.codigo === l.servicio_codigo)?.precio_por_kg ?? l.servicio_precio_kg) : 0;
-      const srvNombre = l.servicio_codigo
-        ? (servicios.find((s) => s.codigo === l.servicio_codigo)?.nombre ?? l.servicio_nombre)
-        : null;
+      const srv =
+        l.unidad === "KG" && l.servicio_codigo
+          ? (servicios.find((s) => s.codigo === l.servicio_codigo)?.precio_por_kg ?? l.servicio_precio_kg)
+          : 0;
+      const srvNombre =
+        l.unidad === "KG" && l.servicio_codigo
+          ? (servicios.find((s) => s.codigo === l.servicio_codigo)?.nombre ?? l.servicio_nombre)
+          : null;
       return {
         ...l,
         precio_carne_kg: carne,
+        servicio_codigo: l.unidad === "KG" ? l.servicio_codigo : null,
         servicio_precio_kg: srv,
         servicio_nombre: srvNombre,
+        // Siempre $/kg (también en und): el cobro usa el peso real de despostaje
         precio_unitario: precioLinea(carne, srv),
       };
     });
@@ -258,12 +266,13 @@ export function PedidoForm({
           </Button>
         </div>
         <p className="mb-2 text-xs text-muted-foreground">
-          Los precios los fija el admin. Disponible = proyección − vendido. Puedes vender en kg o por unidad (ej. 2 piernas). El servicio solo aplica en kg.
+          Precio solo por kg (lo fija el admin). Por unidad (ej. 2 piernas) no hay precio anticipado: el cobro sale del peso real en despostaje. Servicio solo en kg.
         </p>
         <div className="space-y-2">
           {lineas.map((l, i) => {
             const stock = byPlu.get(l.codigo_plu);
-            const insuficiente = stock != null && Number(l.cantidad) > stock.disponible + 0.0001;
+            const insuficiente =
+              l.unidad === "KG" && stock != null && Number(l.cantidad) > stock.disponible + 0.0001;
             const unitPrice = precioLinea(l.precio_carne_kg, l.servicio_precio_kg);
             return (
               <div
@@ -319,11 +328,13 @@ export function PedidoForm({
                         patch.servicio_codigo = null;
                         patch.servicio_nombre = null;
                         patch.servicio_precio_kg = 0;
+                        // Se guarda tarifa $/kg; el monto se calcula al pesar
                         patch.precio_unitario = precioLinea(l.precio_carne_kg, 0);
-                        // Enteros al pasar a unidades
                         const enteros = Math.max(1, Math.round(Number(l.cantidad) || 1));
                         patch.cantidad = enteros;
                         setCantidadText((t) => ({ ...t, [i]: String(enteros) }));
+                      } else {
+                        patch.precio_unitario = precioLinea(l.precio_carne_kg, l.servicio_precio_kg);
                       }
                       setL(i, patch);
                     }}
@@ -381,20 +392,33 @@ export function PedidoForm({
                       setL(i, { cantidad: clean === "" ? 0 : Number(clean) });
                     }}
                   />
-                  {stock ? (
+                  {stock && l.unidad === "KG" ? (
                     <p className={cn("mt-0.5 text-[11px]", insuficiente ? "font-medium text-destructive" : "text-muted-foreground")}>
-                      Disp. vender: {formatCantidad(stock.disponible, l.unidad)}
+                      Disp. vender: {formatCantidad(stock.disponible, "KG")}
                     </p>
+                  ) : l.unidad === "UND" ? (
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">Peso y cobro en despostaje</p>
                   ) : null}
                 </div>
                 <div className="sm:col-span-2">
-                  <Label className="text-xs">Precio / {l.unidad === "KG" ? "kg" : "und"}</Label>
-                  <Input type="text" readOnly value={formatCOP(unitPrice)} className="bg-muted" />
-                  {l.servicio_codigo ? (
-                    <p className="mt-0.5 text-[11px] text-muted-foreground">
-                      carne {formatCOP(l.precio_carne_kg)} + srv {formatCOP(l.servicio_precio_kg)}
-                    </p>
-                  ) : null}
+                  <Label className="text-xs">{l.unidad === "KG" ? "Precio / kg" : "Precio"}</Label>
+                  {l.unidad === "UND" ? (
+                    <>
+                      <Input type="text" readOnly value="Según peso" className="bg-muted" />
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        Tarifa {formatCOP(l.precio_carne_kg)}/kg · se aplica al kg real en despostaje
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <Input type="text" readOnly value={formatCOP(unitPrice)} className="bg-muted" />
+                      {l.servicio_codigo ? (
+                        <p className="mt-0.5 text-[11px] text-muted-foreground">
+                          carne {formatCOP(l.precio_carne_kg)} + srv {formatCOP(l.servicio_precio_kg)}
+                        </p>
+                      ) : null}
+                    </>
+                  )}
                 </div>
                 <div className="sm:col-span-2">
                   <Label className="text-xs">Servicios</Label>
@@ -466,6 +490,11 @@ export function PedidoForm({
         </div>
         <p className="mt-2 text-right text-sm">
           Total estimado: <span className="font-semibold tabular">{formatCOP(total)}</span>
+          {tieneUnd ? (
+            <span className="mt-0.5 block text-[11px] font-normal text-muted-foreground">
+              Sin líneas por unidad (se cobran al pesar en despostaje)
+            </span>
+          ) : null}
         </p>
       </fieldset>
 
@@ -488,17 +517,20 @@ export function PedidoForm({
 }
 
 export function lineasToPayload(lineas: LineaForm[]) {
-  return lineas.map((l) => ({
-    codigo_plu: l.codigo_plu,
-    nombre: l.nombre,
-    cantidad: Number(l.cantidad),
-    unidad: l.unidad,
-    preparacion: l.preparacion.trim(),
-    empaque: l.empaque.trim(),
-    precio_unitario: precioLinea(l.precio_carne_kg, l.servicio_precio_kg),
-    precio_carne_kg: Number(l.precio_carne_kg),
-    servicio_codigo: l.servicio_codigo,
-    servicio_nombre: l.servicio_nombre,
-    servicio_precio_kg: Number(l.servicio_precio_kg || 0),
-  }));
+  return lineas.map((l) => {
+    const srv = l.unidad === "KG" ? Number(l.servicio_precio_kg || 0) : 0;
+    return {
+      codigo_plu: l.codigo_plu,
+      nombre: l.nombre,
+      cantidad: Number(l.cantidad),
+      unidad: l.unidad,
+      preparacion: l.preparacion.trim(),
+      empaque: l.empaque.trim(),
+      precio_unitario: precioLinea(l.precio_carne_kg, srv),
+      precio_carne_kg: Number(l.precio_carne_kg),
+      servicio_codigo: l.unidad === "KG" ? l.servicio_codigo : null,
+      servicio_nombre: l.unidad === "KG" ? l.servicio_nombre : null,
+      servicio_precio_kg: srv,
+    };
+  });
 }

@@ -27,7 +27,8 @@ type RowState = {
 function defaultRow(linea: PedidoLinea): RowState {
   return {
     linea_id: linea.id,
-    cantidad_disponible: formatQtyInput(linea.cantidad, linea.unidad),
+    // Por unidad el comercial pide piezas; aquí se ingresa el peso real en kg
+    cantidad_disponible: linea.unidad === "UND" ? "" : formatQtyInput(linea.cantidad, linea.unidad),
   };
 }
 
@@ -77,30 +78,35 @@ function CantidadRealPicker({
   value: string;
   onChange: (next: string) => void;
 }) {
-  const presets = useMemo(() => sugerenciasCantidadDisponible(pedida, unidad), [pedida, unidad]);
+  // Por unidad se pesa en kg; el precio es siempre $/kg
+  const unidadPeso: "KG" | "UND" = unidad === "UND" ? "KG" : unidad;
+  const presets = useMemo(
+    () => (unidad === "UND" ? [] : sugerenciasCantidadDisponible(pedida, unidad)),
+    [pedida, unidad],
+  );
   const selected = Number(value);
   const qty = Number(value);
   const subtotal = Number.isFinite(qty) && qty > 0 ? Math.round(qty * precioUnitario) : null;
-  const pad =
-    unidad === "UND"
-      ? ["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "⌫"]
-      : ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"];
+  const pad = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"];
 
   return (
     <div className="mt-3 space-y-3 rounded-md border bg-background p-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Cantidad real pesada</p>
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            {unidad === "UND" ? "Peso real (kg)" : "Cantidad real pesada"}
+          </p>
           <p className="text-3xl font-semibold tabular-nums leading-none">
             {value === "" ? "—" : value}
-            <span className="ml-1 text-base font-medium text-muted-foreground">{unidad}</span>
+            <span className="ml-1 text-base font-medium text-muted-foreground">{unidadPeso === "KG" ? "kg" : "und"}</span>
           </p>
           <p className="mt-2 text-base font-semibold text-foreground">
-            Pedido (nominal):{" "}
-            <span className="text-xl tabular-nums">{formatCantidad(pedida, unidad)}</span>
+            Pedido: <span className="text-xl tabular-nums">{formatCantidad(pedida, unidad)}</span>
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
-            Puedes pesar un poco más o un poco menos · {formatCOP(precioUnitario)} / {unidad}
+            {unidad === "UND"
+              ? `Ingresa el peso de la balanza · ${formatCOP(precioUnitario)}/kg`
+              : `Puedes pesar un poco más o un poco menos · ${formatCOP(precioUnitario)}/kg`}
           </p>
         </div>
         <div className="text-right">
@@ -122,9 +128,9 @@ function CantidadRealPicker({
                   size="lg"
                   className="h-12 text-base font-semibold"
                   variant={active ? "default" : "outline"}
-                  onClick={() => onChange(formatQtyInput(n, unidad))}
+                  onClick={() => onChange(formatQtyInput(n, unidadPeso))}
                 >
-                  {formatCantidad(n, unidad)}
+                  {formatCantidad(n, unidadPeso)}
                 </Button>
               );
             })}
@@ -145,7 +151,7 @@ function CantidadRealPicker({
               onClick={() => {
                 if (key === "C") onChange("");
                 else if (key === "⌫") onChange(backspaceQty(value));
-                else onChange(appendDigit(value, key, unidad === "KG"));
+                else onChange(appendDigit(value, key, true));
               }}
             >
               {key}
@@ -180,7 +186,11 @@ export function StockCheckPanel({ detail, role }: { detail: PedidoDetail; role: 
     }, 0);
   }, [lineas, rows]);
   const montoPedido = useMemo(
-    () => lineas.reduce((sum, l) => sum + Math.round(l.cantidad * l.precio_unitario), 0),
+    () =>
+      lineas.reduce((sum, l) => {
+        if (l.unidad === "UND") return sum;
+        return sum + Math.round(l.cantidad * l.precio_unitario);
+      }, 0),
     [lineas],
   );
 
@@ -248,6 +258,7 @@ export function StockCheckPanel({ detail, role }: { detail: PedidoDetail; role: 
         <ul className="space-y-1 text-sm">
           {lineas.map((l) => {
             const real = l.cantidad_real;
+            const unidadReal = l.unidad === "UND" ? "KG" : l.unidad;
             const valor =
               real != null && real > 0 ? formatCOP(Math.round(real * l.precio_unitario)) : null;
             return (
@@ -256,11 +267,11 @@ export function StockCheckPanel({ detail, role }: { detail: PedidoDetail; role: 
                   {l.nombre}{" "}
                   <span className="font-mono text-xs text-muted-foreground">
                     ({formatCantidad(l.cantidad, l.unidad)}
-                    {real != null ? ` → ${formatCantidad(real, l.unidad)}` : ""})
+                    {real != null ? ` → ${formatCantidad(real, unidadReal)}` : ""})
                   </span>
                 </span>
                 <span className="text-right font-medium">
-                  {real != null ? formatCantidad(real, l.unidad) : "—"}
+                  {real != null ? formatCantidad(real, unidadReal) : "—"}
                   {valor ? <span className="mt-0.5 block font-mono text-xs text-foreground">{valor}</span> : null}
                 </span>
               </li>
@@ -303,10 +314,11 @@ export function StockCheckPanel({ detail, role }: { detail: PedidoDetail; role: 
                 <div>
                   <p className="text-lg font-semibold">{l.nombre}</p>
                   <p className="text-base font-medium tabular-nums">
-                    Nominal: {formatCantidad(l.cantidad, l.unidad)}
+                    Pedido: {formatCantidad(l.cantidad, l.unidad)}
+                    {l.unidad === "UND" ? " · pesar en kg" : ""}
                   </p>
                   <p className="font-mono text-xs text-muted-foreground">
-                    {l.codigo_plu} · {formatCOP(l.precio_unitario)}/{l.unidad}
+                    {l.codigo_plu} · {formatCOP(l.precio_unitario)}/kg
                   </p>
                 </div>
               </div>

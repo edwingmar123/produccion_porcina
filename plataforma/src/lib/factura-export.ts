@@ -42,7 +42,13 @@ export type FacturaPayload = {
 
 export function buildFactura(pedido: Pedido, lineas: PedidoLinea[]): FacturaPayload {
   const rows = lineas.map((l) => {
-    const qty = l.cantidad_real != null ? l.cantidad_real : l.cantidad;
+    // UND: cobro solo con peso real (kg); sin peso subtotal 0
+    const qty =
+      l.unidad === "UND"
+        ? (l.cantidad_real ?? 0)
+        : l.cantidad_real != null
+          ? l.cantidad_real
+          : l.cantidad;
     return {
       codigo_plu: l.codigo_plu,
       nombre: l.nombre,

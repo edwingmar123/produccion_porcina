@@ -149,10 +149,12 @@ export function ClientePanel({ pedido, editable, onEdit }: { pedido: Pedido; edi
 
 function CantidadRealInput({ linea }: { linea: PedidoLinea }) {
   const queryClient = useQueryClient();
-  const [value, setValue] = useState(linea.cantidad_real != null ? formatQtyInput(linea.cantidad_real, linea.unidad) : "");
+  // Por unidad el peso real siempre se captura en kg
+  const unidadPeso = linea.unidad === "UND" ? "KG" : linea.unidad;
+  const [value, setValue] = useState(linea.cantidad_real != null ? formatQtyInput(linea.cantidad_real, unidadPeso) : "");
   useEffect(
-    () => setValue(linea.cantidad_real != null ? formatQtyInput(linea.cantidad_real, linea.unidad) : ""),
-    [linea.cantidad_real, linea.unidad],
+    () => setValue(linea.cantidad_real != null ? formatQtyInput(linea.cantidad_real, unidadPeso) : ""),
+    [linea.cantidad_real, unidadPeso],
   );
   const m = useMutation({
     mutationFn: async (v: number | null) => {
@@ -180,11 +182,11 @@ function CantidadRealInput({ linea }: { linea: PedidoLinea }) {
       aria-label={`Cantidad real de ${linea.nombre}`}
       type="number"
       inputMode="decimal"
-      step={linea.unidad === "KG" ? "0.01" : "1"}
+      step="0.01"
       min="0"
       className="h-8 w-24 text-right font-mono"
       value={value}
-      placeholder={String(linea.cantidad)}
+      placeholder={linea.unidad === "UND" ? "kg" : String(linea.cantidad)}
       onChange={(e) => setValue(e.target.value)}
       onBlur={save}
       onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
@@ -241,7 +243,7 @@ export function LineasPanel({ detail, role }: { detail: PedidoDetail; role: AppR
                         <CantidadRealInput linea={l} />
                       </div>
                     ) : l.cantidad_real != null ? (
-                      formatCantidad(l.cantidad_real, l.unidad)
+                      formatCantidad(l.cantidad_real, l.unidad === "UND" ? "KG" : l.unidad)
                     ) : (
                       <span className="text-muted-foreground/60">—</span>
                     )}
@@ -255,11 +257,14 @@ export function LineasPanel({ detail, role }: { detail: PedidoDetail; role: AppR
                 <td className="text-muted-foreground">{l.preparacion || "—"}</td>
                 <td className="text-muted-foreground">{l.empaque || "—"}</td>
                 {showMoneyCols && (
-                  <td className="whitespace-nowrap text-right tabular">{formatCOP(l.precio_unitario)}</td>
+                  <td className="whitespace-nowrap text-right tabular">
+                    {formatCOP(l.precio_unitario)}
+                    <span className="block text-[10px] font-normal text-muted-foreground">/kg</span>
+                  </td>
                 )}
                 {showMoneyCols && (
                   <td className="whitespace-nowrap text-right tabular text-muted-foreground">
-                    {formatCOP(lineaSubtotalPedido(l))}
+                    {l.unidad === "UND" ? "Según peso" : formatCOP(lineaSubtotalPedido(l))}
                   </td>
                 )}
                 {showMoneyCols && showReal && (
