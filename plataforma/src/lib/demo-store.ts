@@ -382,9 +382,9 @@ export function demoCrearPedido(
       empaque: (l.empaque as string) || null,
       precio_unitario: precio,
       precio_carne_kg: l.precio_carne_kg != null ? Number(l.precio_carne_kg) : precio,
-      servicio_codigo: unidad === "KG" ? (l.servicio_codigo as string) || null : null,
-      servicio_nombre: unidad === "KG" ? (l.servicio_nombre as string) || null : null,
-      servicio_precio_kg: unidad === "KG" ? Number(l.servicio_precio_kg ?? 0) : 0,
+      servicio_codigo: (l.servicio_codigo as string) || null,
+      servicio_nombre: (l.servicio_nombre as string) || null,
+      servicio_precio_kg: Number(l.servicio_precio_kg ?? 0),
       cantidad_real: null,
     };
   });

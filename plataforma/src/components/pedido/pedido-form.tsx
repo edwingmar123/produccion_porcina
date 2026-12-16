@@ -149,18 +149,15 @@ export function PedidoForm({
     const withCatalogPrices = lineas.map((l) => {
       const c = byPlu.get(l.codigo_plu);
       const carne = c?.precio ?? l.precio_carne_kg;
-      const srv =
-        l.unidad === "KG" && l.servicio_codigo
-          ? (servicios.find((s) => s.codigo === l.servicio_codigo)?.precio_por_kg ?? l.servicio_precio_kg)
-          : 0;
-      const srvNombre =
-        l.unidad === "KG" && l.servicio_codigo
-          ? (servicios.find((s) => s.codigo === l.servicio_codigo)?.nombre ?? l.servicio_nombre)
-          : null;
+      const srv = l.servicio_codigo
+        ? (servicios.find((s) => s.codigo === l.servicio_codigo)?.precio_por_kg ?? l.servicio_precio_kg)
+        : 0;
+      const srvNombre = l.servicio_codigo
+        ? (servicios.find((s) => s.codigo === l.servicio_codigo)?.nombre ?? l.servicio_nombre)
+        : null;
       return {
         ...l,
         precio_carne_kg: carne,
-        servicio_codigo: l.unidad === "KG" ? l.servicio_codigo : null,
         servicio_precio_kg: srv,
         servicio_nombre: srvNombre,
         // Siempre $/kg (también en und): el cobro usa el peso real de despostaje
@@ -266,7 +263,7 @@ export function PedidoForm({
           </Button>
         </div>
         <p className="mb-2 text-xs text-muted-foreground">
-          Precio solo por kg (lo fija el admin). Por unidad (ej. 2 piernas) no hay precio anticipado: el cobro sale del peso real en despostaje. Servicio solo en kg.
+          Precio solo por kg (lo fija el admin). Por unidad (ej. 2 piernas) no hay total anticipado: el cobro sale del peso real en despostaje. Puedes agregar servicio; se cobra por kg pesado.
         </p>
         <div className="space-y-2">
           {lineas.map((l, i) => {
@@ -293,10 +290,10 @@ export function PedidoForm({
                         nombre: c.nombre,
                         unidad: c.unidad,
                         precio_carne_kg: c.precio_carne_kg,
-                        precio_unitario: precioLinea(c.precio_carne_kg, c.unidad === "KG" ? l.servicio_precio_kg : 0),
-                        servicio_codigo: c.unidad === "KG" ? l.servicio_codigo : null,
-                        servicio_nombre: c.unidad === "KG" ? l.servicio_nombre : null,
-                        servicio_precio_kg: c.unidad === "KG" ? l.servicio_precio_kg : 0,
+                        precio_unitario: precioLinea(c.precio_carne_kg, l.servicio_precio_kg),
+                        servicio_codigo: l.servicio_codigo,
+                        servicio_nombre: l.servicio_nombre,
+                        servicio_precio_kg: l.servicio_precio_kg,
                       });
                       if (c.unidad === "UND") {
                         setCantidadText((t) => ({ ...t, [i]: String(Math.max(1, Math.round(Number(l.cantidad) || 1))) }));
@@ -324,17 +321,12 @@ export function PedidoForm({
                     onValueChange={(u) => {
                       const unidad = u as Unidad;
                       const patch: Partial<LineaForm> = { unidad };
+                      // Servicio sigue habilitado en und; el $/kg (carne+srv) se aplica al peso real
+                      patch.precio_unitario = precioLinea(l.precio_carne_kg, l.servicio_precio_kg);
                       if (unidad === "UND") {
-                        patch.servicio_codigo = null;
-                        patch.servicio_nombre = null;
-                        patch.servicio_precio_kg = 0;
-                        // Se guarda tarifa $/kg; el monto se calcula al pesar
-                        patch.precio_unitario = precioLinea(l.precio_carne_kg, 0);
                         const enteros = Math.max(1, Math.round(Number(l.cantidad) || 1));
                         patch.cantidad = enteros;
                         setCantidadText((t) => ({ ...t, [i]: String(enteros) }));
-                      } else {
-                        patch.precio_unitario = precioLinea(l.precio_carne_kg, l.servicio_precio_kg);
                       }
                       setL(i, patch);
                     }}
@@ -406,7 +398,11 @@ export function PedidoForm({
                     <>
                       <Input type="text" readOnly value="Según peso" className="bg-muted" />
                       <p className="mt-0.5 text-[11px] text-muted-foreground">
-                        Tarifa {formatCOP(l.precio_carne_kg)}/kg · se aplica al kg real en despostaje
+                        Tarifa {formatCOP(unitPrice)}/kg
+                        {l.servicio_codigo
+                          ? ` (carne ${formatCOP(l.precio_carne_kg)} + srv ${formatCOP(l.servicio_precio_kg)})`
+                          : ""}{" "}
+                        · al kg real en despostaje
                       </p>
                     </>
                   ) : (
@@ -424,7 +420,6 @@ export function PedidoForm({
                   <Label className="text-xs">Servicios</Label>
                   <Select
                     value={l.servicio_codigo ?? "none"}
-                    disabled={l.unidad !== "KG"}
                     onValueChange={(v) => {
                       if (v === "none") {
                         setL(i, {
@@ -518,7 +513,7 @@ export function PedidoForm({
 
 export function lineasToPayload(lineas: LineaForm[]) {
   return lineas.map((l) => {
-    const srv = l.unidad === "KG" ? Number(l.servicio_precio_kg || 0) : 0;
+    const srv = Number(l.servicio_precio_kg || 0);
     return {
       codigo_plu: l.codigo_plu,
       nombre: l.nombre,
@@ -528,8 +523,8 @@ export function lineasToPayload(lineas: LineaForm[]) {
       empaque: l.empaque.trim(),
       precio_unitario: precioLinea(l.precio_carne_kg, srv),
       precio_carne_kg: Number(l.precio_carne_kg),
-      servicio_codigo: l.unidad === "KG" ? l.servicio_codigo : null,
-      servicio_nombre: l.unidad === "KG" ? l.servicio_nombre : null,
+      servicio_codigo: l.servicio_codigo,
+      servicio_nombre: l.servicio_nombre,
       servicio_precio_kg: srv,
     };
   });
