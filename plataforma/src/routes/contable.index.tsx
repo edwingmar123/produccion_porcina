@@ -127,8 +127,8 @@ function ContablePage() {
           <PageSkeleton />
         ) : (
           <div className="space-y-6">
-            <DiaDisponibilidadPanel />
             <QueueTabs queues={queues} value={tab} onChange={setTab} />
+            <DiaDisponibilidadPanel collapsible />
           </div>
         )}
       </PageBody>

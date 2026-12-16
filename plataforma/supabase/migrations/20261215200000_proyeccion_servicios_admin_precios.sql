@@ -442,18 +442,28 @@ begin
     precio_carne_kg = c.precio,
     servicio_precio_kg = case
       when l.servicio_codigo is null then 0
-      else coalesce(s.precio_por_kg, l.servicio_precio_kg, 0)
+      else coalesce(
+        (select s.precio_por_kg from public.catalogo_servicios s where s.codigo = l.servicio_codigo),
+        l.servicio_precio_kg,
+        0
+      )
     end,
     servicio_nombre = case
       when l.servicio_codigo is null then null
-      else coalesce(s.nombre, l.servicio_nombre)
+      else coalesce(
+        (select s.nombre from public.catalogo_servicios s where s.codigo = l.servicio_codigo),
+        l.servicio_nombre
+      )
     end,
     precio_unitario = c.precio + case
       when l.servicio_codigo is null then 0
-      else coalesce(s.precio_por_kg, l.servicio_precio_kg, 0)
+      else coalesce(
+        (select s.precio_por_kg from public.catalogo_servicios s where s.codigo = l.servicio_codigo),
+        l.servicio_precio_kg,
+        0
+      )
     end
   from public.catalogo_cortes c
-  left join public.catalogo_servicios s on s.codigo = l.servicio_codigo
   where l.pedido_id = v_p.id and l.codigo_plu = c.codigo_plu;
 
   perform public._recalcular_monto(v_p.id);
@@ -558,18 +568,28 @@ begin
       precio_carne_kg = c.precio,
       servicio_precio_kg = case
         when l.servicio_codigo is null then 0
-        else coalesce(s.precio_por_kg, l.servicio_precio_kg, 0)
+        else coalesce(
+          (select s.precio_por_kg from public.catalogo_servicios s where s.codigo = l.servicio_codigo),
+          l.servicio_precio_kg,
+          0
+        )
       end,
       servicio_nombre = case
         when l.servicio_codigo is null then null
-        else coalesce(s.nombre, l.servicio_nombre)
+        else coalesce(
+          (select s.nombre from public.catalogo_servicios s where s.codigo = l.servicio_codigo),
+          l.servicio_nombre
+        )
       end,
       precio_unitario = c.precio + case
         when l.servicio_codigo is null then 0
-        else coalesce(s.precio_por_kg, l.servicio_precio_kg, 0)
+        else coalesce(
+          (select s.precio_por_kg from public.catalogo_servicios s where s.codigo = l.servicio_codigo),
+          l.servicio_precio_kg,
+          0
+        )
       end
     from public.catalogo_cortes c
-    left join public.catalogo_servicios s on s.codigo = l.servicio_codigo
     where l.pedido_id = p_pedido and l.codigo_plu = c.codigo_plu;
     perform public._recalcular_monto(p_pedido);
   end if;
