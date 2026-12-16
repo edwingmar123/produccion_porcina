@@ -1,6 +1,7 @@
 import { PRODUCTOS_REALES, SERVICIOS_REALES } from "@/lib/catalogo-real";
+import { defaultPorcentajeCanal } from "@/lib/rendimiento-canal";
 
-const KEY = "porcicola-demo-proyeccion-v1";
+const KEY = "porcicola-demo-proyeccion-v2";
 
 export type DiaDisponibilidadRow = {
   fecha_ops: string;
@@ -26,6 +27,7 @@ type ProyLinea = {
   existen: number;
   desposte: number;
   proyectado: number;
+  porcentaje_canal: number;
 };
 
 type DemoProyeccion = {
@@ -33,7 +35,11 @@ type DemoProyeccion = {
   preciosUpdatedAt: string;
   servicios: Record<string, number>;
   serviciosUpdatedAt: string;
-  proyecciones: Record<string, { updated_at: string; lineas: ProyLinea[] }>;
+  porcentajes: Record<string, number>;
+  proyecciones: Record<
+    string,
+    { updated_at: string; canales: number; peso_promedio_canal: number; lineas: ProyLinea[] }
+  >;
   registros: Array<{ id: string; fecha: string; codigo_plu: string; kilos: number; created_at: string }>;
   vendido: Array<{ fecha: string; codigo_plu: string; cantidad: number; pedido_id: string }>;
 };
@@ -53,6 +59,10 @@ function seed(): DemoProyeccion {
   const servicios: Record<string, number> = {};
   for (const s of SERVICIOS_REALES) servicios[s.codigo] = s.precio_por_kg;
   const fecha = todayBogota();
+  const porcentajes: Record<string, number> = {};
+  for (const p of PRODUCTOS_REALES) {
+    porcentajes[p.codigo_plu] = defaultPorcentajeCanal(p.codigo_plu, p.unidad);
+  }
   const lineas: ProyLinea[] = PRODUCTOS_REALES.map((p) => {
     const existen = p.unidad === "KG" ? 50 + Math.round(Math.random() * 200) : 20;
     const desposte = p.unidad === "KG" ? 100 + Math.round(Math.random() * 400) : 10;
@@ -63,6 +73,7 @@ function seed(): DemoProyeccion {
       existen,
       desposte,
       proyectado: existen + desposte,
+      porcentaje_canal: porcentajes[p.codigo_plu] ?? 0,
     };
   });
   return {
@@ -70,7 +81,8 @@ function seed(): DemoProyeccion {
     preciosUpdatedAt: t,
     servicios,
     serviciosUpdatedAt: t,
-    proyecciones: { [fecha]: { updated_at: t, lineas } },
+    porcentajes,
+    proyecciones: { [fecha]: { updated_at: t, canales: 0, peso_promedio_canal: 0, lineas } },
     registros: [],
     vendido: [],
   };
@@ -85,7 +97,14 @@ function read(): DemoProyeccion {
       localStorage.setItem(KEY, JSON.stringify(s));
       return s;
     }
-    return JSON.parse(raw) as DemoProyeccion;
+    const parsed = JSON.parse(raw) as DemoProyeccion;
+    if (!parsed.porcentajes) {
+      parsed.porcentajes = {};
+      for (const p of PRODUCTOS_REALES) {
+        parsed.porcentajes[p.codigo_plu] = defaultPorcentajeCanal(p.codigo_plu, p.unidad);
+      }
+    }
+    return parsed;
   } catch {
     const s = seed();
     localStorage.setItem(KEY, JSON.stringify(s));
@@ -141,11 +160,33 @@ export function demoGetPreciosMeta() {
   return { precios: d.precios, updatedAt: d.preciosUpdatedAt, serviciosUpdatedAt: d.serviciosUpdatedAt };
 }
 
-export function demoUpsertProyeccion(fecha: string, lineas: ProyLinea[]) {
+export function demoUpsertProyeccion(
+  fecha: string,
+  lineas: ProyLinea[],
+  canales = 0,
+  peso_promedio_canal = 0,
+) {
   const d = read();
-  d.proyecciones[fecha] = { updated_at: nowIso(), lineas };
+  for (const l of lineas) {
+    d.porcentajes[l.codigo_plu] = Number(l.porcentaje_canal) || 0;
+  }
+  d.proyecciones[fecha] = {
+    updated_at: nowIso(),
+    canales: Number(canales) || 0,
+    peso_promedio_canal: Number(peso_promedio_canal) || 0,
+    lineas,
+  };
   write(d);
   return d.proyecciones[fecha];
+}
+
+export function demoGetPorcentajesCanal() {
+  const d = read();
+  const out: Record<string, number> = {};
+  for (const p of PRODUCTOS_REALES) {
+    out[p.codigo_plu] = d.porcentajes?.[p.codigo_plu] ?? defaultPorcentajeCanal(p.codigo_plu, p.unidad);
+  }
+  return out;
 }
 
 export function demoGetProyeccion(fecha = todayBogota()) {

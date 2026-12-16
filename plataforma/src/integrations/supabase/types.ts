@@ -336,6 +336,7 @@ export type Database = {
           stock: number
           reserved: number
           updated_at: string
+          porcentaje_canal: number
         }
         Insert: {
           codigo_plu: string
@@ -346,6 +347,7 @@ export type Database = {
           stock?: number
           reserved?: number
           updated_at?: string
+          porcentaje_canal?: number
         }
         Update: {
           codigo_plu?: string
@@ -356,6 +358,7 @@ export type Database = {
           stock?: number
           reserved?: number
           updated_at?: string
+          porcentaje_canal?: number
         }
         Relationships: []
       }
@@ -385,16 +388,22 @@ export type Database = {
           fecha: string
           updated_at: string
           updated_by: string | null
+          canales: number
+          peso_promedio_canal: number
         }
         Insert: {
           fecha: string
           updated_at?: string
           updated_by?: string | null
+          canales?: number
+          peso_promedio_canal?: number
         }
         Update: {
           fecha?: string
           updated_at?: string
           updated_by?: string | null
+          canales?: number
+          peso_promedio_canal?: number
         }
         Relationships: []
       }
@@ -407,6 +416,7 @@ export type Database = {
           existen: number
           desposte: number
           proyectado: number
+          porcentaje_canal: number
         }
         Insert: {
           fecha: string
@@ -416,6 +426,7 @@ export type Database = {
           existen?: number
           desposte?: number
           proyectado?: number
+          porcentaje_canal?: number
         }
         Update: {
           fecha?: string
@@ -425,6 +436,7 @@ export type Database = {
           existen?: number
           desposte?: number
           proyectado?: number
+          porcentaje_canal?: number
         }
         Relationships: []
       }
@@ -651,7 +663,12 @@ export type Database = {
         Returns: undefined
       }
       admin_upsert_proyeccion: {
-        Args: { p_fecha: string; p_lineas: Json }
+        Args: {
+          p_fecha: string
+          p_lineas: Json
+          p_canales?: number
+          p_peso_promedio_canal?: number
+        }
         Returns: Database["public"]["Tables"]["proyeccion_dia"]["Row"]
       }
       dia_disponibilidad: {
