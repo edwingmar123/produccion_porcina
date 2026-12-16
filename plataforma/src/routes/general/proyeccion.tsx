@@ -63,11 +63,17 @@ function round4(n: number) {
   return Math.round(n * 10000) / 10000;
 }
 
-function syncProye(rows: DraftRow[]): DraftRow[] {
+/** PROYE (kg) = total ingresado × % canal. DESPOSTE y Existen son manuales. */
+function syncProyeFromCanal(rows: DraftRow[], totalKg: number): DraftRow[] {
   return rows.map((r) => {
-    const existen = Number(r.existen) || 0;
-    const desposte = Number(r.desposte) || 0;
-    return { ...r, proyectado: String(round4(existen + desposte)) };
+    if (r.unidad !== "KG") {
+      // En und el % no aplica: proyección = existen + desposte (ambos manuales)
+      const existen = Number(r.existen) || 0;
+      const desposte = Number(r.desposte) || 0;
+      return { ...r, proyectado: String(round4(existen + desposte)) };
+    }
+    const pct = Number(r.porcentaje) || 0;
+    return { ...r, proyectado: String(kgDesdePorcentaje(totalKg, pct)) };
   });
 }
 
@@ -156,21 +162,21 @@ function ProyeccionPage() {
         return;
       }
       setUpdatedAt(proy.updated_at);
-      setCanales(String(proy.canales ?? 0));
-      setPesoPromedio(String(proy.peso_promedio_canal ?? 0));
+      const nCanales = Number(proy.canales ?? 0);
+      const nPeso = Number(proy.peso_promedio_canal ?? 0);
+      setCanales(String(nCanales));
+      setPesoPromedio(String(nPeso));
       const byPlu = new Map(proy.lineas.map((l) => [l.codigo_plu, l]));
       const rows: DraftRow[] = catalog.map((c) => {
         const l = byPlu.get(c.codigo_plu) as
           | {
               existen?: number;
               desposte?: number;
-              proyectado?: number;
               porcentaje_canal?: number;
             }
           | undefined;
         const existen = Number(l?.existen ?? 0);
         const desposte = Number(l?.desposte ?? 0);
-        const proyectado = Number(l?.proyectado ?? existen + desposte);
         const pct =
           l?.porcentaje_canal != null
             ? Number(l.porcentaje_canal)
@@ -182,10 +188,10 @@ function ProyeccionPage() {
           porcentaje: String(pct),
           existen: String(existen),
           desposte: String(desposte),
-          proyectado: String(proyectado),
+          proyectado: "0",
         };
       });
-      setDraft(rows);
+      setDraft(syncProyeFromCanal(rows, totalIngresadoKg(nCanales, nPeso)));
     },
   });
 
@@ -199,8 +205,11 @@ function ProyeccionPage() {
       const lineas = draft.map((r) => {
         const existen = Number(r.existen) || 0;
         const desposte = Number(r.desposte) || 0;
-        const proyectado = Number(r.proyectado) || existen + desposte;
         const porcentaje_canal = Number(r.porcentaje) || 0;
+        const proyectado =
+          r.unidad === "KG"
+            ? kgDesdePorcentaje(totalIngresadoKg(Number(canales) || 0, Number(pesoPromedio) || 0), porcentaje_canal)
+            : Number(r.proyectado) || existen + desposte;
         return {
           codigo_plu: r.codigo_plu,
           nombre: r.nombre,
@@ -247,19 +256,42 @@ function ProyeccionPage() {
     );
   }, [draft]);
 
+  function setCanalesAndRecalc(value: string) {
+    setCanales(value);
+    const total = totalIngresadoKg(Number(value) || 0, Number(pesoPromedio) || 0);
+    setDraft((rows) => syncProyeFromCanal(rows, total));
+  }
+
+  function setPesoAndRecalc(value: string) {
+    setPesoPromedio(value);
+    const total = totalIngresadoKg(Number(canales) || 0, Number(value) || 0);
+    setDraft((rows) => syncProyeFromCanal(rows, total));
+  }
+
   function patch(i: number, field: "existen" | "desposte" | "porcentaje", value: string) {
-    setDraft((rows) =>
-      syncProye(
-        rows.map((r, idx) => (idx === i ? { ...r, [field]: value } : r)),
-      ),
-    );
+    setDraft((rows) => {
+      const next = rows.map((r, idx) => (idx === i ? { ...r, [field]: value } : r));
+      if (field === "porcentaje") {
+        return syncProyeFromCanal(next, totalKg);
+      }
+      // Existen / Desposte manuales: en und sí afectan PROYE; en kg PROYE sigue siendo total × %
+      return next.map((r, idx) => {
+        if (idx !== i) return r;
+        if (r.unidad === "UND") {
+          const existen = Number(field === "existen" ? value : r.existen) || 0;
+          const desposte = Number(field === "desposte" ? value : r.desposte) || 0;
+          return { ...r, proyectado: String(round4(existen + desposte)) };
+        }
+        return r;
+      });
+    });
   }
 
   return (
     <RoleLayout me={me}>
       <PageHeader
         title="Proyección del día"
-        description="DESPOSTE lo escribe el admin. Kg según % es solo referencia (total × %). PROYE = Existen + Desposte."
+        description="PROYE (kg) = total ingresado × % canal. DESPOSTE y Existen son manuales."
         actions={
           <div className="flex items-center gap-2">
             <Input type="date" className="h-9 w-40" value={fecha} onChange={(e) => setFecha(e.target.value)} />
@@ -284,7 +316,7 @@ function ProyeccionPage() {
                     min="0"
                     step="1"
                     value={canales}
-                    onChange={(e) => setCanales(e.target.value)}
+                    onChange={(e) => setCanalesAndRecalc(e.target.value)}
                   />
                 </div>
                 <div>
@@ -295,7 +327,7 @@ function ProyeccionPage() {
                     min="0"
                     step="0.01"
                     value={pesoPromedio}
-                    onChange={(e) => setPesoPromedio(e.target.value)}
+                    onChange={(e) => setPesoAndRecalc(e.target.value)}
                   />
                 </div>
                 <div>
@@ -320,9 +352,9 @@ function ProyeccionPage() {
             <Panel title="Editar proyección por corte">
               <p className="mb-3 text-xs text-muted-foreground">
                 Totales: existen {formatCantidad(totals.existen, "KG")} · desposte{" "}
-                {formatCantidad(totals.desposte, "KG")} · proyección {formatCantidad(totals.proyectado, "KG")}.
-                <span className="text-foreground"> DESPOSTE es manual.</span>{" "}
-                “Kg según %” = total ingresado × % (referencia). PROYE = Existen + DESPOSTE. El % se reutiliza; en und no aplica.
+                {formatCantidad(totals.desposte, "KG")} · proyección {formatCantidad(totals.proyectado, "KG")}.{" "}
+                <span className="text-foreground">PROYE = total ingresado × % canal</span>
+                {" "}(automático). Existen y DESPOSTE son manuales. El % se reutiliza; en und PROYE = Existen + Desposte.
               </p>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -332,19 +364,13 @@ function ProyeccionPage() {
                       <th className="py-2 pr-2">Desc. item</th>
                       <th className="py-2 pr-2">U.M</th>
                       <th className="py-2 pr-2">% canal</th>
-                      <th className="py-2 pr-2">Kg según %</th>
                       <th className="py-2 pr-2">Existen</th>
                       <th className="py-2 pr-2">DESPOSTE</th>
                       <th className="py-2">PROYE</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {draft.map((r, i) => {
-                      const kgPct =
-                        r.unidad === "KG"
-                          ? kgDesdePorcentaje(totalKg, Number(r.porcentaje) || 0)
-                          : 0;
-                      return (
+                    {draft.map((r, i) => (
                       <tr key={r.codigo_plu} className="border-b">
                         <td className="py-1.5 pr-2 font-mono text-xs">{r.codigo_plu}</td>
                         <td className="py-1.5 pr-2 font-medium">{r.nombre}</td>
@@ -360,9 +386,6 @@ function ProyeccionPage() {
                             onChange={(e) => patch(i, "porcentaje", e.target.value)}
                             aria-label={`% canal ${r.nombre}`}
                           />
-                        </td>
-                        <td className="py-1.5 pr-2 font-mono text-xs tabular-nums text-muted-foreground">
-                          {r.unidad === "KG" ? formatCantidad(kgPct, "KG") : "—"}
                         </td>
                         <td className="py-1.5 pr-2">
                           <Input
@@ -392,13 +415,16 @@ function ProyeccionPage() {
                             type="text"
                             readOnly
                             value={r.proyectado}
-                            aria-label={`Proyección ${r.nombre} (Existen + Desposte)`}
-                            title="PROYE = Existen + DESPOSTE"
+                            aria-label={`Proyección ${r.nombre}`}
+                            title={
+                              r.unidad === "KG"
+                                ? "PROYE = total ingresado × % canal"
+                                : "PROYE = Existen + DESPOSTE"
+                            }
                           />
                         </td>
                       </tr>
-                      );
-                    })}
+                    ))}
                   </tbody>
                 </table>
               </div>
