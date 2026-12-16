@@ -28,6 +28,7 @@ plataforma/.env.*
 CREDENCIALES.local.md
 plataforma/CREDENCIALES.local.md
 **/CREDENCIALES.local.md
+.github_token
 
 # Información sensible de la empresa (no subir)
 elementos/informacion real de la empresa/
