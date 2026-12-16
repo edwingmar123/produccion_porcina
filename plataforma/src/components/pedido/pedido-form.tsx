@@ -258,7 +258,7 @@ export function PedidoForm({
           </Button>
         </div>
         <p className="mb-2 text-xs text-muted-foreground">
-          Los precios los fija el admin. Disponible = proyección − vendido. El servicio se cobra por kilo y se guarda al crear el pedido.
+          Los precios los fija el admin. Disponible = proyección − vendido. Puedes vender en kg o por unidad (ej. 2 piernas). El servicio solo aplica en kg.
         </p>
         <div className="space-y-2">
           {lineas.map((l, i) => {
@@ -273,7 +273,7 @@ export function PedidoForm({
                   insuficiente && "border-destructive/50 bg-destructive/5",
                 )}
               >
-                <div className="col-span-2 sm:col-span-4">
+                <div className="col-span-2 sm:col-span-3">
                   <Label className="text-xs">Producto</Label>
                   <Select
                     value={l.codigo_plu}
@@ -284,11 +284,14 @@ export function PedidoForm({
                         nombre: c.nombre,
                         unidad: c.unidad,
                         precio_carne_kg: c.precio_carne_kg,
-                        precio_unitario: precioLinea(c.precio_carne_kg, l.servicio_precio_kg),
+                        precio_unitario: precioLinea(c.precio_carne_kg, c.unidad === "KG" ? l.servicio_precio_kg : 0),
                         servicio_codigo: c.unidad === "KG" ? l.servicio_codigo : null,
                         servicio_nombre: c.unidad === "KG" ? l.servicio_nombre : null,
                         servicio_precio_kg: c.unidad === "KG" ? l.servicio_precio_kg : 0,
                       });
+                      if (c.unidad === "UND") {
+                        setCantidadText((t) => ({ ...t, [i]: String(Math.max(1, Math.round(Number(l.cantidad) || 1))) }));
+                      }
                     }}
                   >
                     <SelectTrigger aria-label="Producto">
@@ -305,14 +308,55 @@ export function PedidoForm({
                     </SelectContent>
                   </Select>
                 </div>
+                <div className="sm:col-span-1">
+                  <Label className="text-xs">Unidad</Label>
+                  <Select
+                    value={l.unidad}
+                    onValueChange={(u) => {
+                      const unidad = u as Unidad;
+                      const patch: Partial<LineaForm> = { unidad };
+                      if (unidad === "UND") {
+                        patch.servicio_codigo = null;
+                        patch.servicio_nombre = null;
+                        patch.servicio_precio_kg = 0;
+                        patch.precio_unitario = precioLinea(l.precio_carne_kg, 0);
+                        // Enteros al pasar a unidades
+                        const enteros = Math.max(1, Math.round(Number(l.cantidad) || 1));
+                        patch.cantidad = enteros;
+                        setCantidadText((t) => ({ ...t, [i]: String(enteros) }));
+                      }
+                      setL(i, patch);
+                    }}
+                  >
+                    <SelectTrigger aria-label="Unidad">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="KG">kg</SelectItem>
+                      <SelectItem value="UND">und</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
                 <div className="sm:col-span-2">
                   <Label className="text-xs">Cantidad ({l.unidad === "KG" ? "kg" : "und"})</Label>
                   <Input
                     type="text"
-                    inputMode="decimal"
+                    inputMode={l.unidad === "KG" ? "decimal" : "numeric"}
                     value={cantidadText[i] ?? (l.cantidad > 0 ? String(l.cantidad) : "")}
                     onChange={(e) => {
                       let raw = e.target.value.replace(",", ".");
+                      if (l.unidad === "UND") {
+                        if (raw !== "" && !/^\d*$/.test(raw)) return;
+                        if (/^0\d/.test(raw)) raw = String(Number(raw));
+                        setCantidadText((t) => ({ ...t, [i]: raw }));
+                        if (raw === "") {
+                          setL(i, { cantidad: 0 });
+                          return;
+                        }
+                        const n = Number(raw);
+                        if (!Number.isNaN(n) && n >= 0) setL(i, { cantidad: n });
+                        return;
+                      }
                       if (raw !== "" && !/^\d*\.?\d*$/.test(raw)) return;
                       // Evita ceros a la izquierda: 05 → 5; mantiene 0.5
                       if (/^0\d/.test(raw)) raw = String(Number(raw));
@@ -326,6 +370,12 @@ export function PedidoForm({
                     }}
                     onBlur={() => {
                       const n = Number(cantidadText[i] ?? l.cantidad);
+                      if (l.unidad === "UND") {
+                        const enteros = !Number.isNaN(n) && n > 0 ? String(Math.round(n)) : "";
+                        setCantidadText((t) => ({ ...t, [i]: enteros }));
+                        setL(i, { cantidad: enteros === "" ? 0 : Number(enteros) });
+                        return;
+                      }
                       const clean = !Number.isNaN(n) && n > 0 ? String(n) : "";
                       setCantidadText((t) => ({ ...t, [i]: clean }));
                       setL(i, { cantidad: clean === "" ? 0 : Number(clean) });
