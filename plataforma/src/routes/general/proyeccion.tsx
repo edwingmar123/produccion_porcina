@@ -63,22 +63,11 @@ function round4(n: number) {
   return Math.round(n * 10000) / 10000;
 }
 
-function applyCanalCalc(rows: DraftRow[], canales: number, pesoPromedio: number): DraftRow[] {
-  const total = totalIngresadoKg(canales, pesoPromedio);
+function syncProye(rows: DraftRow[]): DraftRow[] {
   return rows.map((r) => {
-    if (r.unidad !== "KG") {
-      const existen = Number(r.existen) || 0;
-      const desposte = Number(r.desposte) || 0;
-      return { ...r, proyectado: String(round4(existen + desposte)) };
-    }
-    const pct = Number(r.porcentaje) || 0;
-    const desposte = kgDesdePorcentaje(total, pct);
     const existen = Number(r.existen) || 0;
-    return {
-      ...r,
-      desposte: String(desposte),
-      proyectado: String(round4(existen + desposte)),
-    };
+    const desposte = Number(r.desposte) || 0;
+    return { ...r, proyectado: String(round4(existen + desposte)) };
   });
 }
 
@@ -258,50 +247,19 @@ function ProyeccionPage() {
     );
   }, [draft]);
 
-  function setCanalesAndRecalc(value: string) {
-    setCanales(value);
-    setDraft((rows) => applyCanalCalc(rows, Number(value) || 0, Number(pesoPromedio) || 0));
-  }
-
-  function setPesoAndRecalc(value: string) {
-    setPesoPromedio(value);
-    setDraft((rows) => applyCanalCalc(rows, Number(canales) || 0, Number(value) || 0));
-  }
-
-  function patch(
-    i: number,
-    field: "existen" | "desposte" | "proyectado" | "porcentaje",
-    value: string,
-  ) {
-    setDraft((rows) => {
-      const next = rows.map((r, idx) => {
-        if (idx !== i) return r;
-        return { ...r, [field]: value };
-      });
-      if (field === "porcentaje") {
-        return applyCanalCalc(next, Number(canales) || 0, Number(pesoPromedio) || 0);
-      }
-      return next.map((r, idx) => {
-        if (idx !== i) return r;
-        if (field === "existen" || field === "desposte") {
-          const existen = Number(field === "existen" ? value : r.existen) || 0;
-          const desposte = Number(field === "desposte" ? value : r.desposte) || 0;
-          return { ...r, proyectado: String(round4(existen + desposte)) };
-        }
-        return r;
-      });
-    });
-  }
-
-  function recalcularTodo() {
-    setDraft((rows) => applyCanalCalc(rows, Number(canales) || 0, Number(pesoPromedio) || 0));
+  function patch(i: number, field: "existen" | "desposte" | "porcentaje", value: string) {
+    setDraft((rows) =>
+      syncProye(
+        rows.map((r, idx) => (idx === i ? { ...r, [field]: value } : r)),
+      ),
+    );
   }
 
   return (
     <RoleLayout me={me}>
       <PageHeader
         title="Proyección del día"
-        description="Canales × peso promedio = kg ingresados. Cada corte usa su % del canal para proyectar el desposte."
+        description="DESPOSTE lo escribe el admin. Kg según % es solo referencia (total × %). PROYE = Existen + Desposte."
         actions={
           <div className="flex items-center gap-2">
             <Input type="date" className="h-9 w-40" value={fecha} onChange={(e) => setFecha(e.target.value)} />
@@ -317,7 +275,7 @@ function ProyeccionPage() {
         ) : (
           <div className="space-y-6">
             <Panel title="Ingreso de canales">
-              <div className="grid gap-4 sm:grid-cols-4">
+              <div className="grid gap-4 sm:grid-cols-3">
                 <div>
                   <Label htmlFor="canales">Canales que ingresan</Label>
                   <Input
@@ -326,7 +284,7 @@ function ProyeccionPage() {
                     min="0"
                     step="1"
                     value={canales}
-                    onChange={(e) => setCanalesAndRecalc(e.target.value)}
+                    onChange={(e) => setCanales(e.target.value)}
                   />
                 </div>
                 <div>
@@ -337,7 +295,7 @@ function ProyeccionPage() {
                     min="0"
                     step="0.01"
                     value={pesoPromedio}
-                    onChange={(e) => setPesoAndRecalc(e.target.value)}
+                    onChange={(e) => setPesoPromedio(e.target.value)}
                   />
                 </div>
                 <div>
@@ -346,11 +304,6 @@ function ProyeccionPage() {
                     {formatCantidad(totalKg, "KG")}
                   </p>
                   <p className="text-[11px] text-muted-foreground">canales × peso promedio</p>
-                </div>
-                <div className="flex items-end">
-                  <Button type="button" variant="outline" className="w-full" onClick={recalcularTodo}>
-                    Recalcular desposte
-                  </Button>
                 </div>
               </div>
               <p className="mt-3 text-xs text-muted-foreground">
@@ -367,8 +320,9 @@ function ProyeccionPage() {
             <Panel title="Editar proyección por corte">
               <p className="mb-3 text-xs text-muted-foreground">
                 Totales: existen {formatCantidad(totals.existen, "KG")} · desposte{" "}
-                {formatCantidad(totals.desposte, "KG")} · proyectado {formatCantidad(totals.proyectado, "KG")}.
-                El % se guarda y se reutiliza en días siguientes. En und el % no aplica (se deja manual).
+                {formatCantidad(totals.desposte, "KG")} · proyección {formatCantidad(totals.proyectado, "KG")}.
+                <span className="text-foreground"> DESPOSTE es manual.</span>{" "}
+                “Kg según %” = total ingresado × % (referencia). PROYE = Existen + DESPOSTE. El % se reutiliza; en und no aplica.
               </p>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -378,13 +332,19 @@ function ProyeccionPage() {
                       <th className="py-2 pr-2">Desc. item</th>
                       <th className="py-2 pr-2">U.M</th>
                       <th className="py-2 pr-2">% canal</th>
+                      <th className="py-2 pr-2">Kg según %</th>
                       <th className="py-2 pr-2">Existen</th>
                       <th className="py-2 pr-2">DESPOSTE</th>
                       <th className="py-2">PROYE</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {draft.map((r, i) => (
+                    {draft.map((r, i) => {
+                      const kgPct =
+                        r.unidad === "KG"
+                          ? kgDesdePorcentaje(totalKg, Number(r.porcentaje) || 0)
+                          : 0;
+                      return (
                       <tr key={r.codigo_plu} className="border-b">
                         <td className="py-1.5 pr-2 font-mono text-xs">{r.codigo_plu}</td>
                         <td className="py-1.5 pr-2 font-medium">{r.nombre}</td>
@@ -398,7 +358,11 @@ function ProyeccionPage() {
                             disabled={r.unidad === "UND"}
                             value={r.porcentaje}
                             onChange={(e) => patch(i, "porcentaje", e.target.value)}
+                            aria-label={`% canal ${r.nombre}`}
                           />
+                        </td>
+                        <td className="py-1.5 pr-2 font-mono text-xs tabular-nums text-muted-foreground">
+                          {r.unidad === "KG" ? formatCantidad(kgPct, "KG") : "—"}
                         </td>
                         <td className="py-1.5 pr-2">
                           <Input
@@ -408,6 +372,7 @@ function ProyeccionPage() {
                             step="0.0001"
                             value={r.existen}
                             onChange={(e) => patch(i, "existen", e.target.value)}
+                            aria-label={`Existen ${r.nombre}`}
                           />
                         </td>
                         <td className="py-1.5 pr-2">
@@ -418,20 +383,22 @@ function ProyeccionPage() {
                             step="0.0001"
                             value={r.desposte}
                             onChange={(e) => patch(i, "desposte", e.target.value)}
+                            aria-label={`Desposte ${r.nombre}`}
                           />
                         </td>
                         <td className="py-1.5">
                           <Input
-                            className="h-8 w-28"
-                            type="number"
-                            min="0"
-                            step="0.0001"
+                            className="h-8 w-28 bg-muted"
+                            type="text"
+                            readOnly
                             value={r.proyectado}
-                            onChange={(e) => patch(i, "proyectado", e.target.value)}
+                            aria-label={`Proyección ${r.nombre} (Existen + Desposte)`}
+                            title="PROYE = Existen + DESPOSTE"
                           />
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
