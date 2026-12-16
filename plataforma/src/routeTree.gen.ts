@@ -17,6 +17,7 @@ import { Route as GuiaRouteImport } from './routes/guia'
 import { Route as InventarioRouteImport } from './routes/inventario'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as UnauthorizedRouteImport } from './routes/unauthorized'
+import { Route as ComercialRutasRouteImport } from './routes/comercial.rutas'
 import { Route as ContableIndexRouteImport } from './routes/contable.index'
 import { Route as ContableFacturasRouteImport } from './routes/contable.facturas'
 import { Route as ContablePreciosRouteImport } from './routes/contable.precios'
@@ -71,6 +72,11 @@ const UnauthorizedRoute = UnauthorizedRouteImport.update({
   id: '/unauthorized',
   path: '/unauthorized',
   getParentRoute: () => rootRouteImport,
+} as any)
+const ComercialRutasRoute = ComercialRutasRouteImport.update({
+  id: '/rutas',
+  path: '/rutas',
+  getParentRoute: () => ComercialRoute,
 } as any)
 const ContableIndexRoute = ContableIndexRouteImport.update({
   id: '/contable/',
@@ -146,12 +152,13 @@ const ApiEnlacePedidosIdRoute = ApiEnlacePedidosIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/carnicero': typeof CarniceroRoute
-  '/comercial': typeof ComercialRoute
+  '/comercial': typeof ComercialRouteWithChildren
   '/cuenta': typeof CuentaRoute
   '/guia': typeof GuiaRoute
   '/inventario': typeof InventarioRoute
   '/login': typeof LoginRoute
   '/unauthorized': typeof UnauthorizedRoute
+  '/comercial/rutas': typeof ComercialRutasRoute
   '/contable/facturas': typeof ContableFacturasRoute
   '/contable/precios': typeof ContablePreciosRoute
   '/general/estadisticas': typeof GeneralEstadisticasRoute
@@ -170,12 +177,13 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/carnicero': typeof CarniceroRoute
-  '/comercial': typeof ComercialRoute
+  '/comercial': typeof ComercialRouteWithChildren
   '/cuenta': typeof CuentaRoute
   '/guia': typeof GuiaRoute
   '/inventario': typeof InventarioRoute
   '/login': typeof LoginRoute
   '/unauthorized': typeof UnauthorizedRoute
+  '/comercial/rutas': typeof ComercialRutasRoute
   '/contable/facturas': typeof ContableFacturasRoute
   '/contable/precios': typeof ContablePreciosRoute
   '/general/estadisticas': typeof GeneralEstadisticasRoute
@@ -195,12 +203,13 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/carnicero': typeof CarniceroRoute
-  '/comercial': typeof ComercialRoute
+  '/comercial': typeof ComercialRouteWithChildren
   '/cuenta': typeof CuentaRoute
   '/guia': typeof GuiaRoute
   '/inventario': typeof InventarioRoute
   '/login': typeof LoginRoute
   '/unauthorized': typeof UnauthorizedRoute
+  '/comercial/rutas': typeof ComercialRutasRoute
   '/contable/facturas': typeof ContableFacturasRoute
   '/contable/precios': typeof ContablePreciosRoute
   '/general/estadisticas': typeof GeneralEstadisticasRoute
@@ -227,6 +236,7 @@ export interface FileRouteTypes {
     | '/inventario'
     | '/login'
     | '/unauthorized'
+    | '/comercial/rutas'
     | '/contable/facturas'
     | '/contable/precios'
     | '/general/estadisticas'
@@ -251,6 +261,7 @@ export interface FileRouteTypes {
     | '/inventario'
     | '/login'
     | '/unauthorized'
+    | '/comercial/rutas'
     | '/contable/facturas'
     | '/contable/precios'
     | '/general/estadisticas'
@@ -275,6 +286,7 @@ export interface FileRouteTypes {
     | '/inventario'
     | '/login'
     | '/unauthorized'
+    | '/comercial/rutas'
     | '/contable/facturas'
     | '/contable/precios'
     | '/general/estadisticas'
@@ -294,7 +306,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CarniceroRoute: typeof CarniceroRoute
-  ComercialRoute: typeof ComercialRoute
+  ComercialRoute: typeof ComercialRouteWithChildren
   CuentaRoute: typeof CuentaRoute
   GuiaRoute: typeof GuiaRoute
   InventarioRoute: typeof InventarioRoute
@@ -372,6 +384,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/unauthorized'
       preLoaderRoute: typeof UnauthorizedRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/comercial/rutas': {
+      id: '/comercial/rutas'
+      path: '/rutas'
+      fullPath: '/comercial/rutas'
+      preLoaderRoute: typeof ComercialRutasRouteImport
+      parentRoute: typeof ComercialRoute
     }
     '/contable/': {
       id: '/contable/'
@@ -474,6 +493,18 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface ComercialRouteChildren {
+  ComercialRutasRoute: typeof ComercialRutasRoute
+}
+
+const ComercialRouteChildren: ComercialRouteChildren = {
+  ComercialRutasRoute: ComercialRutasRoute,
+}
+
+const ComercialRouteWithChildren = ComercialRoute._addFileChildren(
+  ComercialRouteChildren,
+)
+
 interface ApiEnlacePedidosRouteChildren {
   ApiEnlacePedidosIdRoute: typeof ApiEnlacePedidosIdRoute
 }
@@ -488,7 +519,7 @@ const ApiEnlacePedidosRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CarniceroRoute: CarniceroRoute,
-  ComercialRoute: ComercialRoute,
+  ComercialRoute: ComercialRouteWithChildren,
   CuentaRoute: CuentaRoute,
   GuiaRoute: GuiaRoute,
   InventarioRoute: InventarioRoute,

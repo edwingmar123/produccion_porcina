@@ -191,6 +191,34 @@ export const serviciosQueryOptions = queryOptions({
   },
 });
 
+export type RutaRow = {
+  id: string;
+  nombre: string;
+  ciudades: string[];
+  created_at: string;
+  updated_at: string;
+};
+
+export const rutasQueryOptions = queryOptions({
+  queryKey: ["rutas"],
+  staleTime: 15_000,
+  queryFn: async (): Promise<RutaRow[]> => {
+    if (isDemoMode()) {
+      const { demoListRutas } = await import("@/lib/rutas-demo");
+      return demoListRutas();
+    }
+    const { data, error } = await supabase.from("rutas").select("*").order("nombre");
+    if (error) throw error;
+    return (data ?? []).map((r) => ({
+      id: r.id,
+      nombre: r.nombre,
+      ciudades: r.ciudades ?? [],
+      created_at: r.created_at,
+      updated_at: r.updated_at,
+    }));
+  },
+});
+
 export const diaDisponibilidadQueryOptions = queryOptions({
   queryKey: ["dia-disponibilidad"],
   staleTime: 5_000,

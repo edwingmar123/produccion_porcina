@@ -49,6 +49,7 @@ function navFor(role: AppRole): NavGroup[] {
           title: "Colas por rol",
           items: [
             { to: "/comercial", label: "Comercial", icon: <ClipboardCheck /> },
+            { to: "/comercial/rutas", label: "Rutas", icon: <Package /> },
             { to: "/contable", label: "Contable", icon: <Calculator /> },
             { to: "/carnicero", label: "Despostaje", icon: <Beef /> },
             { to: "/inventario", label: "Inventario", icon: <Package /> },
@@ -57,7 +58,16 @@ function navFor(role: AppRole): NavGroup[] {
         { items: [cuenta, guia] },
       ];
     case "comercial":
-      return [{ items: [{ to: "/comercial", label: "Mis colas", icon: <ClipboardCheck /> }, cuenta, guia] }];
+      return [
+        {
+          items: [
+            { to: "/comercial", label: "Mis colas", icon: <ClipboardCheck />, exact: true },
+            { to: "/comercial/rutas", label: "Rutas", icon: <Package /> },
+            cuenta,
+            guia,
+          ],
+        },
+      ];
     case "contable":
       return [
         {

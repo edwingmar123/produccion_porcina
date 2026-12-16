@@ -28,8 +28,10 @@ function buildDemoPedido() {
       cliente_chat_id: `wa-57${tel}`,
       cliente_direccion: `Calle ${10 + Math.floor(Math.random() * 80)} # ${Math.floor(Math.random() * 90)}-${Math.floor(Math.random() * 90)}`,
       cliente_barrio: pick(DEMO_BARRIOS),
-      cliente_ciudad: "Medellín",
+      cliente_ciudad: "Cali",
       cliente_cedula: String(Math.floor(10000000 + Math.random() * 1000000000)),
+      ruta_id: "ruta-valle-1",
+      ruta_nombre: "Valle 1",
     },
     lineas: items.map((c) => ({
       codigo_plu: c.codigo_plu,

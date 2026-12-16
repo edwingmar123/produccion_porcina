@@ -120,6 +120,7 @@ export function ClientePanel({ pedido, editable, onEdit }: { pedido: Pedido; edi
     ["Cédula / NIT", pedido.cliente_cedula],
     ["Dirección", pedido.cliente_direccion],
     ["Barrio", pedido.cliente_barrio],
+    ["Ruta", pedido.ruta_nombre],
     ["Ciudad", pedido.cliente_ciudad],
     ["Chat WhatsApp", pedido.cliente_chat_id],
   ];
@@ -594,6 +595,8 @@ export function EditPedidoDialog({ detail, open, onOpenChange }: { detail: Pedid
                 cliente_direccion: pedido.cliente_direccion ?? "",
                 cliente_barrio: pedido.cliente_barrio ?? "",
                 cliente_ciudad: pedido.cliente_ciudad ?? "",
+                ruta_id: pedido.ruta_id ?? "",
+                ruta_nombre: pedido.ruta_nombre ?? "",
               },
               lineas: lineas.map((l) => ({
                 codigo_plu: l.codigo_plu,

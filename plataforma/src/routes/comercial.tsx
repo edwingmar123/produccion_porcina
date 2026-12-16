@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { Outlet, createFileRoute, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { RoleLayout } from "@/components/layout/role-layout";
 import { PageBody, PageHeader, PageSkeleton } from "@/components/common/page";
@@ -39,8 +39,16 @@ export const Route = createFileRoute("/comercial")({
     return { me };
   },
   head: () => ({ meta: [{ title: "Comercial · Porcicola Ops" }] }),
-  component: ComercialPage,
+  component: ComercialShell,
 });
+
+function ComercialShell() {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  if (pathname !== "/comercial" && pathname !== "/comercial/") {
+    return <Outlet />;
+  }
+  return <ComercialPage />;
+}
 
 function ComercialPage() {
   const { me } = Route.useRouteContext();

@@ -403,6 +403,8 @@ export function demoCrearPedido(
     cliente_barrio: cliente.cliente_barrio || null,
     cliente_ciudad: cliente.cliente_ciudad || null,
     cliente_cedula: cliente.cliente_cedula || null,
+    ruta_id: (cliente.ruta_id as string) || null,
+    ruta_nombre: (cliente.ruta_nombre as string) || null,
     monto_estimado: monto,
     monto_pagado: null,
     notas_comercial: notas || null,
@@ -460,6 +462,8 @@ export function demoActualizarPedido(
   p.cliente_barrio = cliente.cliente_barrio || null;
   p.cliente_ciudad = cliente.cliente_ciudad || null;
   p.cliente_cedula = cliente.cliente_cedula || null;
+  p.ruta_id = (cliente.ruta_id as string) || null;
+  p.ruta_nombre = (cliente.ruta_nombre as string) || null;
   p.notas_comercial = notas || null;
   if (preferenciaPeso !== undefined) p.preferencia_peso = preferenciaPeso;
   p.updated_at = now();

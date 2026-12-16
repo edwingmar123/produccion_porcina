@@ -214,6 +214,8 @@ export type Database = {
           prep_done_at: string | null
           proof_received_at: string | null
           released_at: string | null
+          ruta_id: string | null
+          ruta_nombre: string | null
           status: Database["public"]["Enums"]["pedido_status"]
           status_changed_at: string
           updated_at: string
@@ -250,6 +252,8 @@ export type Database = {
           prep_done_at?: string | null
           proof_received_at?: string | null
           released_at?: string | null
+          ruta_id?: string | null
+          ruta_nombre?: string | null
           status?: Database["public"]["Enums"]["pedido_status"]
           status_changed_at?: string
           updated_at?: string
@@ -286,10 +290,39 @@ export type Database = {
           prep_done_at?: string | null
           proof_received_at?: string | null
           released_at?: string | null
+          ruta_id?: string | null
+          ruta_nombre?: string | null
           status?: Database["public"]["Enums"]["pedido_status"]
           status_changed_at?: string
           updated_at?: string
           verified_at?: string | null
+        }
+        Relationships: []
+      }
+      rutas: {
+        Row: {
+          id: string
+          nombre: string
+          ciudades: string[]
+          created_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          nombre: string
+          ciudades?: string[]
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          nombre?: string
+          ciudades?: string[]
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
         }
         Relationships: []
       }
@@ -608,6 +641,14 @@ export type Database = {
       admin_set_servicio_precio: {
         Args: { p_codigo: string; p_precio: number }
         Returns: Database["public"]["Tables"]["catalogo_servicios"]["Row"]
+      }
+      comercial_upsert_ruta: {
+        Args: { p_nombre: string; p_ciudades: string[]; p_id?: string }
+        Returns: Database["public"]["Tables"]["rutas"]["Row"]
+      }
+      comercial_delete_ruta: {
+        Args: { p_id: string }
+        Returns: undefined
       }
       admin_upsert_proyeccion: {
         Args: { p_fecha: string; p_lineas: Json }

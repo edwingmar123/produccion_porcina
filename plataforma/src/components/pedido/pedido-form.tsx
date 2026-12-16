@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CATALOGO, formatCantidad, formatCOP, type PreferenciaPeso, type Unidad } from "@/lib/pedidos";
-import { catalogoQueryOptions, serviciosQueryOptions, type CatalogoCorte } from "@/lib/queries";
+import { catalogoQueryOptions, rutasQueryOptions, serviciosQueryOptions, type CatalogoCorte } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 export type ClienteForm = {
@@ -17,6 +17,8 @@ export type ClienteForm = {
   cliente_direccion: string;
   cliente_barrio: string;
   cliente_ciudad: string;
+  ruta_id: string;
+  ruta_nombre: string;
 };
 
 export type LineaForm = {
@@ -46,7 +48,9 @@ export const emptyCliente: ClienteForm = {
   cliente_cedula: "",
   cliente_direccion: "",
   cliente_barrio: "",
-  cliente_ciudad: "Medellín",
+  cliente_ciudad: "",
+  ruta_id: "",
+  ruta_nombre: "",
 };
 
 function fallbackCatalog(): CatalogoCorte[] {
@@ -98,12 +102,15 @@ export function PedidoForm({
 }) {
   const catalogQ = useQuery(catalogoQueryOptions);
   const srvQ = useQuery(serviciosQueryOptions);
+  const rutasQ = useQuery(rutasQueryOptions);
   const catalog = catalogQ.data?.length ? catalogQ.data : fallbackCatalog();
   const servicios = srvQ.data ?? [];
+  const rutas = rutasQ.data ?? [];
   const byPlu = useMemo(() => new Map(catalog.map((c) => [c.codigo_plu, c])), [catalog]);
   const defaultPlu = catalog[0]?.codigo_plu ?? "1611";
 
   const [cliente, setCliente] = useState(initial.cliente);
+  const rutaActual = useMemo(() => rutas.find((r) => r.id === cliente.ruta_id) ?? null, [rutas, cliente.ruta_id]);
   const [lineas, setLineas] = useState<LineaForm[]>(
     initial.lineas.length ? initial.lineas : [lineaFromCatalog(defaultPlu, catalog)],
   );
@@ -124,6 +131,8 @@ export function PedidoForm({
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!cliente.cliente_nombre.trim()) return setError("Escribe el nombre del cliente.");
+    if (!cliente.ruta_id) return setError("Elige una ruta.");
+    if (!cliente.cliente_ciudad.trim()) return setError("Elige la ciudad de la ruta.");
     if (lineas.length === 0) return setError("Agrega al menos un producto.");
     if (lineas.some((l) => !(Number(l.cantidad) > 0))) return setError("Todas las cantidades deben ser mayores a cero.");
     for (const l of lineas) {
@@ -150,7 +159,13 @@ export function PedidoForm({
         precio_unitario: precioLinea(carne, srv),
       };
     });
-    onSubmit({ cliente, lineas: withCatalogPrices, notas, preferencia_peso: null });
+    const rutaNombre = rutas.find((r) => r.id === cliente.ruta_id)?.nombre ?? cliente.ruta_nombre;
+    onSubmit({
+      cliente: { ...cliente, ruta_nombre: rutaNombre },
+      lineas: withCatalogPrices,
+      notas,
+      preferencia_peso: null,
+    });
   }
 
   return (
@@ -178,8 +193,49 @@ export function PedidoForm({
           <Input id="f-barrio" value={cliente.cliente_barrio} onChange={(e) => setC("cliente_barrio", e.target.value)} maxLength={80} />
         </div>
         <div>
-          <Label htmlFor="f-ciudad">Ciudad</Label>
-          <Input id="f-ciudad" value={cliente.cliente_ciudad} onChange={(e) => setC("cliente_ciudad", e.target.value)} maxLength={80} />
+          <Label>Ruta *</Label>
+          <Select
+            value={cliente.ruta_id || undefined}
+            onValueChange={(id) => {
+              const r = rutas.find((x) => x.id === id);
+              setCliente((c) => ({
+                ...c,
+                ruta_id: id,
+                ruta_nombre: r?.nombre ?? "",
+                cliente_ciudad: r?.ciudades[0] ?? "",
+              }));
+            }}
+          >
+            <SelectTrigger aria-label="Ruta">
+              <SelectValue placeholder={rutas.length ? "Elegir ruta" : "Crea rutas en Comercial → Rutas"} />
+            </SelectTrigger>
+            <SelectContent>
+              {rutas.map((r) => (
+                <SelectItem key={r.id} value={r.id}>
+                  {r.nombre}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div>
+          <Label>Ciudad *</Label>
+          {rutaActual ? (
+            <Select value={cliente.cliente_ciudad || undefined} onValueChange={(v) => setC("cliente_ciudad", v)}>
+              <SelectTrigger aria-label="Ciudad">
+                <SelectValue placeholder="Elegir ciudad" />
+              </SelectTrigger>
+              <SelectContent>
+                {rutaActual.ciudades.map((c) => (
+                  <SelectItem key={c} value={c}>
+                    {c}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : (
+            <Input disabled placeholder="Primero elige una ruta" value="" readOnly />
+          )}
         </div>
       </fieldset>
 
