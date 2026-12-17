@@ -7,6 +7,11 @@ import { PageSkeleton } from "@/components/common/page";
 import { Button } from "@/components/ui/button";
 import { ActionBar, PagoListoPanel, PagoVerificadoPanel } from "@/components/pedido/action-bar";
 import {
+  DespacharPanel,
+  DespachoRegistradoPanel,
+  VerificarEmpaquePanel,
+} from "@/components/despacho/despacho-panels";
+import {
   ClientePanel,
   ComprobantesPanel,
   DetailHeader,
@@ -97,6 +102,9 @@ function PedidoDetailPage() {
         </PanelErrorBoundary>
         <PagoListoPanel detail={detail} role={me.role} />
         <PagoVerificadoPanel detail={detail} role={me.role} />
+        <VerificarEmpaquePanel detail={detail} role={me.role} />
+        <DespacharPanel detail={detail} role={me.role} />
+        {(me.role === "despachador" || me.role === "general") && <DespachoRegistradoPanel detail={detail} />}
         <div className="grid gap-4 lg:grid-cols-3">
           <div className="space-y-4 lg:col-span-2">
             <ClientePanel pedido={pedido} editable={editable} onEdit={() => setEditOpen(true)} />
