@@ -14,15 +14,11 @@ import { pedidosQueryOptions, requireRole } from "@/lib/queries";
 const POR_VERIFICAR: PedidoStatus[] = ["capturado"];
 /** Ya verificados por Comercial; esperan desposte. */
 const VERIFICADOS: PedidoStatus[] = ["verificado_comercial"];
-/** Despostador confirmó pesos: cobrar y marcar pago listo. */
-const POR_COBRAR: PedidoStatus[] = ["stock_verificado"];
-/** Pago marcado: esperando Contable. */
-const ESPERA_CONTABLE: PedidoStatus[] = ["pago_marcado"];
-/** Contable verificó: marcar listo para despacho. */
-const EN_PRODUCCION: PedidoStatus[] = ["liberado_produccion"];
+/** Despostador confirmó pesos: Contable / Despacho siguen. */
+const EN_PROCESO: PedidoStatus[] = ["stock_verificado", "pago_marcado", "liberado_produccion", "por_despachar"];
 /** Legacy cobro WhatsApp / QR. */
 const EN_CIERRE: PedidoStatus[] = ["pago_solicitado", "comprobante_recibido"];
-/** Terminados: listo para despacho cierra el trabajo. Incluye legacy en_correccion. */
+/** Terminados. */
 const HISTORICO: PedidoStatus[] = [
   "listo_despacho",
   "notificado_cliente",
@@ -53,15 +49,7 @@ function ComercialShell() {
 function ComercialPage() {
   const { me } = Route.useRouteContext();
   const [tab, setTab] = useState("verificar");
-  const allStatuses = [
-    ...POR_VERIFICAR,
-    ...VERIFICADOS,
-    ...POR_COBRAR,
-    ...ESPERA_CONTABLE,
-    ...EN_PRODUCCION,
-    ...EN_CIERRE,
-    ...HISTORICO,
-  ] as PedidoStatus[];
+  const allStatuses = [...POR_VERIFICAR, ...VERIFICADOS, ...EN_PROCESO, ...EN_CIERRE, ...HISTORICO] as PedidoStatus[];
   const q = useQuery(pedidosQueryOptions(allStatuses));
 
   const queues = useMemo(() => {
@@ -96,7 +84,7 @@ function ComercialPage() {
         hint: (
           <>
             <p className="font-medium text-foreground">Ya los aprobaste; el cronómetro ya corre.</p>
-            <p>Esperan que el despostador corte, empace y pulse «Hecho». Luego aparecen en «Por cobrar».</p>
+            <p>Esperan que el despostador corte, empace y pulse «Hecho».</p>
           </>
         ),
         content: (
@@ -109,74 +97,34 @@ function ComercialPage() {
         ),
       },
       {
-        value: "cobrar",
-        label: "Por cobrar",
-        count: filter(POR_COBRAR).length,
-        hint: (
-          <>
-            <p className="font-medium text-foreground">Desposte listo: cobra al cliente y marca «Pago listo».</p>
-            <p>
-              Abre el pedido, revisa cantidad real y valor a cobrar. Cuando el cliente pague, pulsa{" "}
-              <strong>Pago listo</strong>. Contable deberá verificar el cobro.
-            </p>
-          </>
-        ),
-        content: (
-          <PedidosTable
-            pedidos={filter(POR_COBRAR)}
-            emptyTitle="Nada por cobrar"
-            emptyDescription="Cuando el despostador pulse «Hecho», aparecerán aquí con el precio real."
-            timer="produccion"
-          />
-        ),
-      },
-      {
-        value: "espera-contable",
-        label: "Espera Contable",
-        count: filter(ESPERA_CONTABLE).length,
-        hint: (
-          <>
-            <p className="font-medium text-foreground">Ya marcaste «Pago listo».</p>
-            <p>Contable debe pulsar <strong>Pago verificado</strong>. Te avisará una notificación.</p>
-          </>
-        ),
-        content: (
-          <PedidosTable
-            pedidos={filter(ESPERA_CONTABLE)}
-            emptyTitle="Nada esperando Contable"
-            timer="produccion"
-          />
-        ),
-      },
-      {
-        value: "produccion",
-        label: "Listo para cerrar",
-        count: filter(EN_PRODUCCION).length,
-        hint: (
-          <>
-            <p className="font-medium text-foreground">Contable ya verificó el pago.</p>
-            <p>
-              Marca <strong>Listo para despacho</strong>: detiene el cronómetro y termina el trabajo (notifica a todos).
-            </p>
-          </>
-        ),
-        content: (
-          <PedidosTable
-            pedidos={filter(EN_PRODUCCION)}
-            emptyTitle="Nada por cerrar"
-            emptyDescription="Cuando Contable verifique el pago, aparecerán aquí."
-            timer="produccion"
-          />
-        ),
-      },
-      {
         value: "proceso",
+        label: "En proceso",
+        count: filter(EN_PROCESO).length,
+        hint: (
+          <>
+            <p className="font-medium text-foreground">Desposte listo.</p>
+            <p>
+              Contable verifica el pago y el despachador completa la salida («Listo para despacho»). Solo consulta.
+            </p>
+          </>
+        ),
+        content: (
+          <PedidosTable
+            pedidos={filter(EN_PROCESO)}
+            emptyTitle="Nada en proceso"
+            emptyDescription="Cuando el despostador pulse «Hecho», aparecerán aquí."
+            timer="produccion"
+          />
+        ),
+      },
+      {
+        value: "cierre",
         label: "Cobro legacy",
         count: filter(EN_CIERRE).length,
         hint: (
           <>
             <p className="font-medium text-foreground">Pasos antiguos de cobro (WhatsApp / QR).</p>
-            <p>Solo si quedó algún pedido en esa ruta. El flujo normal es «Pago listo».</p>
+            <p>Solo si quedó algún pedido en esa ruta.</p>
           </>
         ),
         content: <PedidosTable pedidos={filter(EN_CIERRE)} emptyTitle="Nada en cobro legacy" timer="cola" />,
@@ -200,7 +148,7 @@ function ComercialPage() {
     <RoleLayout me={me}>
       <PageHeader
         title="Comercial"
-        description="Verifica, cobra («Pago listo»), esperas verificación de Contable y cierras con «Listo para despacho»."
+        description="Verifica pedidos y sigue el avance. Contable cobra/verifica; Despacho marca listo para salida."
         actions={
           <>
             <CrearPedidoDemoButton />

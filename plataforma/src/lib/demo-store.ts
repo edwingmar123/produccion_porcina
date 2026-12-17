@@ -1,3 +1,4 @@
+import type { Json } from "@/integrations/supabase/types";
 import { findTransition, type AppRole, type Comprobante, type Evento, type Pedido, type PedidoLinea, type PedidoStatus } from "@/lib/pedidos";
 import type { Me, PedidoDetail, UserRow } from "@/lib/queries";
 import { demoAddVendido, demoCheckDisponible, demoRemoveVendido } from "@/lib/proyeccion-demo";
@@ -38,6 +39,7 @@ function seedData(): DemoData {
       ["u-comercial", "Comercial Demo", "comercial@demo.local", "comercial", "COM-01"],
       ["u-contable", "Contable Demo", "contable@demo.local", "contable", "CON-01"],
       ["u-carnicero", "Despostador Demo", "carnicero@demo.local", "carnicero", "DES-01"],
+      ["u-despachador", "Despachador Demo", "despachador@demo.local", "despachador", "DSP-01"],
       ["u-inventario", "Inventario Demo", "inventario@demo.local", "inventario", "INV-01"],
     ] as const
   ).map(([id, full_name, email, role, codigo_operario]) => ({
@@ -121,6 +123,7 @@ export const DEMO_ACCOUNTS: { role: AppRole; email: string; fullName: string; us
   { role: "comercial", email: "comercial@demo.local", fullName: "Comercial Demo", userId: "u-comercial" },
   { role: "contable", email: "contable@demo.local", fullName: "Contable Demo", userId: "u-contable" },
   { role: "carnicero", email: "carnicero@demo.local", fullName: "Despostador Demo", userId: "u-carnicero" },
+  { role: "despachador", email: "despachador@demo.local", fullName: "Despachador Demo", userId: "u-despachador" },
   { role: "inventario", email: "inventario@demo.local", fullName: "Inventario Demo", userId: "u-inventario" },
 ];
 
@@ -309,7 +312,11 @@ export function demoTransicionar(
       }
     }
   }
-  if (to === "listo_despacho") p.prep_done_at = ts;
+  if (to === "listo_despacho") {
+    p.prep_done_at = ts;
+    p.despachado_at = ts;
+    p.despachado_por = auth?.userId ?? null;
+  }
   if (to === "notificado_cliente" || (to === "archivado" && !p.client_notified_at)) p.client_notified_at = ts;
   if (to === "archivado") p.archived_at = ts;
 
@@ -425,6 +432,10 @@ export function demoCrearPedido(
     proof_received_at: null,
     released_at: null,
     prep_done_at: null,
+    despacho: null,
+    despacho_formato: null,
+    despachado_at: null,
+    despachado_por: null,
     client_notified_at: null,
     archived_at: null,
     status_changed_at: ts,
@@ -611,4 +622,34 @@ export function demoSetUserActive(userId: string, active: boolean) {
   if (!u) throw new Error("Usuario no encontrado");
   u.active = active;
   writeData(data);
+}
+
+/** Paso 1: empaque/corte OK → por_despachar. */
+export function demoDespachadorVerificarEmpaque(pedidoId: string) {
+  const auth = getDemoAuth();
+  const p = readData().pedidos.find((x) => x.id === pedidoId);
+  if (!p) throw new Error("Pedido no encontrado");
+  if (p.status !== "stock_verificado" && p.status !== "liberado_produccion") {
+    throw new Error("El pedido no está pendiente de verificación de empaque");
+  }
+  return demoTransicionar(pedidoId, "por_despachar", "", null, auth?.role ?? "despachador");
+}
+
+/** Paso 2: datos de salida + entrega → listo_despacho (Despachado). */
+export function demoDespachadorMarcarListo(pedidoId: string, formato: string, despacho: Json) {
+  const data = readData();
+  const auth = getDemoAuth();
+  const p = data.pedidos.find((x) => x.id === pedidoId);
+  if (!p) throw new Error("Pedido no encontrado");
+  if (p.status !== "por_despachar") {
+    throw new Error("Primero verifica el empaque; el pedido debe estar «por despachar»");
+  }
+  if (!["valle_risaralda", "cartago", "recogida"].includes(formato)) {
+    throw new Error("Formato de despacho no válido");
+  }
+  p.despacho = despacho;
+  p.despacho_formato = formato;
+  p.updated_at = now();
+  writeData(data);
+  return demoTransicionar(pedidoId, "listo_despacho", "", null, auth?.role ?? "despachador");
 }

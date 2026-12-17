@@ -205,8 +205,8 @@ export function LineasPanel({ detail, role }: { detail: PedidoDetail; role: AppR
     tienePeso ||
     pedido.status === "verificado_comercial" ||
     pedido.status === "en_correccion";
-  // Comercial, Contable, General y Carnicero (en detalle) ven precios.
-  const showMoneyCols = money || role === "carnicero" || role === "general";
+  // Comercial, Contable, General (canSeeMoney) y Carnicero (en detalle) ven precios.
+  const showMoneyCols = money || role === "carnicero";
   const totalPedido = lineas.reduce((sum, l) => sum + lineaSubtotalPedido(l), 0);
   const totalReal = lineas.reduce((sum, l) => sum + lineaSubtotalReal(l), 0);
   // PLU + Producto + Cantidad + Prep + Empaque = 5; +Cant.real; +Precio +Subtotal ped; +Precio real

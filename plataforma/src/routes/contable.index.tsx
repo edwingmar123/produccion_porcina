@@ -9,12 +9,10 @@ import { DiaDisponibilidadPanel } from "@/components/ops/dia-disponibilidad-pane
 import type { PedidoStatus } from "@/lib/pedidos";
 import { pedidosQueryOptions, requireRole } from "@/lib/queries";
 
-/** Stock OK; Comercial aún no marcó pago (o legacy). */
-const ESPERA_COMERCIAL: PedidoStatus[] = ["stock_verificado", "pago_solicitado", "comprobante_recibido"];
-/** Comercial marcó «Pago listo»: Contable verifica. */
-const POR_VERIFICAR_PAGO: PedidoStatus[] = ["pago_marcado"];
-/** Pago verificado: Comercial puede cerrar con listo despacho. */
-const PAGADOS: PedidoStatus[] = ["liberado_produccion"];
+/** Tras desposte (o legacy pago marcado / QR): Contable verifica. */
+const POR_VERIFICAR_PAGO: PedidoStatus[] = ["stock_verificado", "pago_marcado", "pago_solicitado", "comprobante_recibido"];
+/** Pago verificado: Despachador puede marcar listo. */
+const PAGADOS: PedidoStatus[] = ["liberado_produccion", "por_despachar"];
 const PROCESADOS: PedidoStatus[] = ["listo_despacho", "notificado_cliente", "archivado"];
 
 export const Route = createFileRoute("/contable/")({
@@ -30,7 +28,7 @@ export const Route = createFileRoute("/contable/")({
 function ContablePage() {
   const { me } = Route.useRouteContext();
   const [tab, setTab] = useState("verificar");
-  const all = [...ESPERA_COMERCIAL, ...POR_VERIFICAR_PAGO, ...PAGADOS, ...PROCESADOS] as PedidoStatus[];
+  const all = [...POR_VERIFICAR_PAGO, ...PAGADOS, ...PROCESADOS] as PedidoStatus[];
   const q = useQuery(pedidosQueryOptions(all));
 
   const queues = useMemo(() => {
@@ -43,9 +41,9 @@ function ContablePage() {
         count: filter(POR_VERIFICAR_PAGO).length,
         hint: (
           <>
-            <p className="font-medium text-foreground">Comercial ya marcó «Pago listo».</p>
+            <p className="font-medium text-foreground">Desposte listo (o cobro legacy).</p>
             <p>
-              Abre el pedido y pulsa <strong>Pago verificado</strong>. Así Comercial podrá marcar listo para despacho.
+              Abre el pedido y pulsa <strong>Pago verificado</strong>. Luego el despachador marca listo para despacho.
             </p>
           </>
         ),
@@ -54,26 +52,7 @@ function ContablePage() {
             pedidos={filter(POR_VERIFICAR_PAGO)}
             timer="produccion"
             emptyTitle="Nada por verificar"
-            emptyDescription="Cuando Comercial pulse «Pago listo», aparecerán aquí."
-          />
-        ),
-      },
-      {
-        value: "espera",
-        label: "Espera cobro comercial",
-        count: filter(ESPERA_COMERCIAL).length,
-        hint: (
-          <>
-            <p className="font-medium text-foreground">Stock OK; Comercial está cobrando.</p>
-            <p>Cuando marque «Pago listo», el pedido pasa a «Por verificar pago».</p>
-          </>
-        ),
-        content: (
-          <PedidosTable
-            pedidos={filter(ESPERA_COMERCIAL)}
-            emptyTitle="Nada en espera"
-            emptyDescription="Pedidos con stock confirmado esperando el cobro de Comercial."
-            timer="produccion"
+            emptyDescription="Cuando el despostador pulse «Hecho», aparecerán aquí."
           />
         ),
       },
@@ -84,7 +63,7 @@ function ContablePage() {
         hint: (
           <>
             <p className="font-medium text-foreground">Ya verificaste el pago.</p>
-            <p>Comercial debe marcar «Listo para despacho» para terminar el proceso.</p>
+            <p>El despachador verifica empaque y luego despacha a transportadores.</p>
           </>
         ),
         content: (
@@ -102,7 +81,7 @@ function ContablePage() {
         hint: (
           <>
             <p className="font-medium text-foreground">Trabajo terminado.</p>
-            <p>Comercial ya marcó listo para despacho. Solo consulta.</p>
+            <p>Ya despachados. Solo consulta.</p>
           </>
         ),
         content: (
@@ -120,7 +99,7 @@ function ContablePage() {
     <RoleLayout me={me}>
       <PageHeader
         title="Contable"
-        description="Verificas el pago que marcó Comercial («Pago verificado»). Las notificaciones avisan cuando llega un cobro."
+        description="Verificas el pago tras el desposte («Pago verificado»). Las notificaciones avisan cuando hay stock listo."
       />
       <PageBody>
         {q.isLoading ? (

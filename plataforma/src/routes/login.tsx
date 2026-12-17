@@ -18,10 +18,11 @@ const ROLE_EMAIL: Record<AppRole, { email: string; fullName: string }> = {
   comercial: { email: "comercial@porcicola.local", fullName: "Comercial" },
   contable: { email: "contable@porcicola.local", fullName: "Contable" },
   carnicero: { email: "carnicero@porcicola.local", fullName: "Despostador" },
+  despachador: { email: "despachador@porcicola.local", fullName: "Despachador" },
   inventario: { email: "inventario@porcicola.local", fullName: "Inventario" },
 };
 
-const ROLES: AppRole[] = ["general", "comercial", "contable", "carnicero", "inventario"];
+const ROLES: AppRole[] = ["general", "comercial", "contable", "carnicero", "despachador", "inventario"];
 
 export const Route = createFileRoute("/login")({
   ssr: false,

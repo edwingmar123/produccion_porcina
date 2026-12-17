@@ -26,17 +26,19 @@ export const ROLE_LABEL: Record<AppRole, string> = {
   comercial: "Comercial",
   contable: "Contable",
   carnicero: "Despostador",
+  despachador: "Despachador",
   inventario: "Inventario",
 };
 
 export const ROLE_HOME: Record<
   AppRole,
-  "/general" | "/comercial" | "/contable" | "/carnicero" | "/inventario"
+  "/general" | "/comercial" | "/contable" | "/carnicero" | "/despachador" | "/inventario"
 > = {
   general: "/general",
   comercial: "/comercial",
   contable: "/contable",
   carnicero: "/carnicero",
+  despachador: "/despachador",
   inventario: "/inventario",
 };
 
@@ -48,7 +50,8 @@ export const STATUS_LABEL: Record<PedidoStatus, string> = {
   pago_solicitado: "Pago solicitado",
   comprobante_recibido: "Comprobante recibido",
   liberado_produccion: "En producción",
-  listo_despacho: "Listo para despacho",
+  por_despachar: "Por despachar",
+  listo_despacho: "Despachado",
   notificado_cliente: "Cliente notificado",
   archivado: "Archivado",
   en_correccion: "En corrección",
@@ -65,6 +68,7 @@ export const STATUS_CLASS: Record<PedidoStatus, string> = {
   pago_solicitado: "bg-status-pago/12 text-status-pago border-status-pago/35",
   comprobante_recibido: "bg-status-comprobante/12 text-status-comprobante border-status-comprobante/35",
   liberado_produccion: "bg-status-produccion/10 text-status-produccion border-status-produccion/35",
+  por_despachar: "bg-status-listo/12 text-status-listo border-status-listo/35",
   listo_despacho: "bg-status-listo/10 text-status-listo border-status-listo/30",
   notificado_cliente: "bg-status-notificado/10 text-status-notificado border-status-notificado/30",
   archivado: "bg-status-archivado/10 text-status-archivado border-status-archivado/25",
@@ -81,6 +85,7 @@ export const STATUS_DOT: Record<PedidoStatus, string> = {
   pago_solicitado: "bg-status-pago",
   comprobante_recibido: "bg-status-comprobante",
   liberado_produccion: "bg-status-produccion",
+  por_despachar: "bg-status-listo",
   listo_despacho: "bg-status-listo",
   notificado_cliente: "bg-status-notificado",
   archivado: "bg-status-archivado",
@@ -115,7 +120,8 @@ export const ACCION_LABEL: Record<string, string> = {
   cancelar_pedido: "Pedido cancelado",
   validar_pago_y_liberar: "Validar pago y liberar",
   rechazar_comprobante: "Comprobante rechazado",
-  marcar_listo_despacho: "Marcar listo para despacho",
+  verificar_empaque: "Empaque verificado",
+  marcar_listo_despacho: "Despachado",
   notificar_cliente: "Cliente notificado",
   notificar_cliente_y_archivar: "Notificar cliente y archivar",
   archivar: "Archivado",
@@ -136,10 +142,11 @@ export const TRANSITIONS: Transition[] = [
   { from: "capturado", to: "verificado_comercial", role: "comercial", accion: "verificar_pedido", requiresNote: false },
   { from: "capturado", to: "rechazado", role: "comercial", accion: "rechazar_pedido", requiresNote: true },
   { from: "capturado", to: "en_correccion", role: "comercial", accion: "enviar_a_correccion", requiresNote: true },
-  // Carnicero stock → Comercial cobro → Contable verifica → Comercial cierra
+  // Desposte → Contable verifica pago → Despachador cierra con datos de salida
   { from: "verificado_comercial", to: "stock_verificado", role: "carnicero", accion: "verificar_stock", requiresNote: false },
-  { from: "stock_verificado", to: "pago_marcado", role: "comercial", accion: "marcar_pago_listo", requiresNote: false },
   { from: "stock_verificado", to: "en_correccion", role: "comercial", accion: "devolver_a_comercial", requiresNote: true },
+  { from: "stock_verificado", to: "liberado_produccion", role: "contable", accion: "verificar_pago", requiresNote: false },
+  // Legacy: pedidos que quedaron en pago_marcado
   { from: "pago_marcado", to: "liberado_produccion", role: "contable", accion: "verificar_pago", requiresNote: false },
   { from: "en_correccion", to: "capturado", role: "comercial", accion: "regresar_a_captura", requiresNote: false },
   { from: "en_correccion", to: "verificado_comercial", role: "comercial", accion: "verificar_pedido", requiresNote: false },
@@ -150,8 +157,10 @@ export const TRANSITIONS: Transition[] = [
   { from: "pago_solicitado", to: "cancelado", role: "contable", accion: "cancelar_pedido", requiresNote: true },
   { from: "comprobante_recibido", to: "liberado_produccion", role: "contable", accion: "validar_pago_y_liberar", requiresNote: false },
   { from: "comprobante_recibido", to: "pago_solicitado", role: "contable", accion: "rechazar_comprobante", requiresNote: true },
-  // Listo para despacho: solo Comercial tras pago verificado
-  { from: "liberado_produccion", to: "listo_despacho", role: "comercial", accion: "marcar_listo_despacho", requiresNote: false },
+  // Despachador: 1) verifica empaque/corte  2) entrega a transportadores (con formulario)
+  { from: "stock_verificado", to: "por_despachar", role: "despachador", accion: "verificar_empaque", requiresNote: false },
+  { from: "liberado_produccion", to: "por_despachar", role: "despachador", accion: "verificar_empaque", requiresNote: false },
+  { from: "por_despachar", to: "listo_despacho", role: "despachador", accion: "marcar_listo_despacho", requiresNote: false },
 ];
 
 export function findTransition(from: PedidoStatus, to: PedidoStatus, role?: AppRole | null) {
@@ -188,6 +197,7 @@ export function pedidoMontoEsSegunPeso(p: Pick<Pedido, "status" | "novedades_car
     p.status === "pago_solicitado" ||
     p.status === "comprobante_recibido" ||
     p.status === "liberado_produccion" ||
+    p.status === "por_despachar" ||
     p.status === "listo_despacho" ||
     p.status === "notificado_cliente" ||
     p.status === "archivado"

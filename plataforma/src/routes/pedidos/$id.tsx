@@ -26,7 +26,14 @@ import { pedidoQueryOptions, requireRole } from "@/lib/queries";
 export const Route = createFileRoute("/pedidos/$id")({
   ssr: false,
   beforeLoad: async ({ context }) => {
-    const me = await requireRole(context.queryClient, ["general", "comercial", "contable", "carnicero"]);
+    const me = await requireRole(context.queryClient, [
+      "general",
+      "comercial",
+      "contable",
+      "carnicero",
+      "despachador",
+      "inventario",
+    ]);
     return { me };
   },
   head: () => ({ meta: [{ title: "Pedido · Porcicola Ops" }] }),

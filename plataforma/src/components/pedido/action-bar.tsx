@@ -49,7 +49,7 @@ const BY_ACCION: Record<string, Omit<ActionDef, "id" | "to">> = {
     label: "Hecho",
     icon: <PackageCheck />,
     variant: "success",
-    successToast: "Stock OK. Comercial puede marcar el pago.",
+    successToast: "Stock OK. Contable verifica el pago; Despacho revisa la salida.",
   },
   rechazar_pedido: {
     label: "Rechazar",
@@ -84,9 +84,9 @@ const BY_ACCION: Record<string, Omit<ActionDef, "id" | "to">> = {
     variant: "success",
     confirm: {
       title: "¿Verificar este pago?",
-      description: "Confirmas que el dinero está en la cuenta. Comercial podrá marcar listo para despacho.",
+      description: "Confirmas que el dinero está en la cuenta. El despachador podrá marcar listo para despacho.",
     },
-    successToast: "Pago verificado. Comercial puede marcar listo para despacho.",
+    successToast: "Pago verificado. Despacho puede marcar listo para despacho.",
   },
   devolver_a_comercial: { label: "Devolver a ajuste", icon: <Undo2 />, variant: "outline", note: { label: "¿Qué hay que ajustar?", required: true } },
   cancelar_pedido: {
@@ -133,8 +133,14 @@ const BY_ACCION: Record<string, Omit<ActionDef, "id" | "to">> = {
   },
 };
 
-/** verificar_stock se hace en StockCheckPanel (listado de productos). */
-const HIDDEN = new Set(["marcar_comprobante_recibido", "notificar_cliente", "verificar_stock"]);
+/** verificar_stock: StockCheckPanel. verificar_empaque / marcar_listo_despacho: vista /despachador. */
+const HIDDEN = new Set([
+  "marcar_comprobante_recibido",
+  "notificar_cliente",
+  "verificar_stock",
+  "verificar_empaque",
+  "marcar_listo_despacho",
+]);
 
 function buildAction(status: PedidoStatus, accion: string, to: PedidoStatus): ActionDef {
   const base = { id: accion, to, ...BY_ACCION[accion]! };
@@ -158,13 +164,9 @@ export function actionsFor(role: AppRole | null, status: PedidoStatus): ActionDe
     .filter((t) => !HIDDEN.has(t.accion))
     .map((t) => buildAction(status, t.accion, t.to));
 
-  // Cinta de seguridad: solo Comercial (o General) marca «Pago listo»
-  const puedeCobrar = role === "comercial" || role === "general";
-  if (status === "stock_verificado" && puedeCobrar && !list.some((a) => a.id === "marcar_pago_listo")) {
-    list.push(buildAction(status, "marcar_pago_listo", "pago_marcado"));
-  }
+  // Contable verifica pago desde stock (flujo nuevo) o pago_marcado (legacy)
   if (
-    status === "pago_marcado" &&
+    (status === "stock_verificado" || status === "pago_marcado") &&
     (role === "contable" || role === "general") &&
     !list.some((a) => a.id === "verificar_pago")
   ) {
@@ -183,9 +185,8 @@ export function actionsFor(role: AppRole | null, status: PedidoStatus): ActionDe
       successToast: "Comprobante registrado",
     });
   }
-  // Primary actions on the right; Pago listo primero
   const order = (a: ActionDef) => {
-    if (a.id === "marcar_pago_listo") return 2;
+    if (a.id === "verificar_pago") return 2;
     if (a.variant === "default" || a.variant === "success") return 1;
     return 0;
   };
@@ -196,18 +197,22 @@ function readOnlyMessage(role: AppRole | null, status: PedidoStatus) {
   if (role === "carnicero" && status === "verificado_comercial")
     return "Marca cada producto y pulsa «Hecho» cuando termines.";
   if (role === "carnicero")
-    return "Tu parte terminó al confirmar stock. Comercial y Contable siguen el pedido.";
+    return "Tu parte terminó al confirmar stock. Contable y Despacho siguen el pedido.";
   if (role === "contable" && status === "verificado_comercial")
     return "Esperando que el despostador corte y empaque («Hecho»).";
   if (role === "comercial" && status === "stock_verificado")
-    return "Cobra al cliente y pulsa «Pago listo» (botón verde arriba o abajo).";
+    return "Desposte listo. Contable verifica el pago; Despacho revisa la salida.";
   if (role === "comercial" && status === "pago_marcado")
     return "Esperando que Contable pulse «Pago verificado».";
-  if (role === "contable" && status === "pago_marcado")
-    return "Comercial marcó el cobro. Confirma con «Pago verificado».";
+  if (role === "contable" && (status === "stock_verificado" || status === "pago_marcado"))
+    return "Confirma el cobro con «Pago verificado».";
   if (role === "comercial" && status === "liberado_produccion")
-    return "Pago verificado. Cuando el pedido esté listo, marca «Listo para despacho».";
-  if (status === "listo_despacho") return "Trabajo terminado (listo para despacho). Solo lectura.";
+    return "Pago verificado. El despachador marcará «Listo para despacho».";
+  if (role === "despachador" && (status === "stock_verificado" || status === "liberado_produccion"))
+    return "Usa «Por verificar pedido» en Despacho para confirmar empaque y corte.";
+  if (role === "despachador" && status === "por_despachar")
+    return "Usa «Por despachar» en Despacho: datos de salida y entrega a transportadores.";
+  if (status === "listo_despacho") return "Pedido despachado. Solo lectura.";
   if (["archivado", "rechazado", "cancelado", "notificado_cliente"].includes(status))
     return "Pedido cerrado. Solo lectura.";
   const rol = role ? ROLE_LABEL[role] : "sin rol";
@@ -324,15 +329,6 @@ export function ActionBar({ detail, role }: { detail: PedidoDetail; role: AppRol
   });
 
   function trigger(a: ActionDef) {
-    if (a.id === "marcar_pago_listo") {
-      const monto = Number(pedido.monto_estimado);
-      if (!(monto > 0)) {
-        toast.error("No hay valor a cobrar en el pedido.");
-        return;
-      }
-      mutation.mutate({ action: a, nota: "", monto, file: null });
-      return;
-    }
     if (a.note || a.monto || a.upload || a.confirm) setActive(a);
     else mutation.mutate({ action: a, nota: "", monto: null, file: null });
   }
@@ -361,7 +357,7 @@ export function ActionBar({ detail, role }: { detail: PedidoDetail; role: AppRol
                   variant={a.variant}
                   onClick={() => trigger(a)}
                   disabled={mutation.isPending}
-                  className={a.id === "marcar_pago_listo" ? "h-12 text-base font-semibold sm:h-11" : "h-10 sm:h-9"}
+                  className={a.id === "verificar_pago" ? "h-12 text-base font-semibold sm:h-11" : "h-10 sm:h-9"}
                 >
                   {a.icon}
                   {a.label}
@@ -382,110 +378,34 @@ export function ActionBar({ detail, role }: { detail: PedidoDetail; role: AppRol
   );
 }
 
-/** Bloque grande: Comercial marca «Pago listo» tras stock OK. */
-export function PagoListoPanel({ detail, role }: { detail: PedidoDetail; role: AppRole | null }) {
-  const { pedido } = detail;
-  const puedeCobrar = role === "comercial" || role === "general";
-  if (pedido.status !== "stock_verificado" || !puedeCobrar) return null;
-
-  const action = buildAction("stock_verificado", "marcar_pago_listo", "pago_marcado");
-  const queryClient = useQueryClient();
-  const key = pedidoQueryOptions(pedido.id).queryKey;
-
-  const mutation = useMutation({
-    mutationFn: async () => {
-      const monto = Number(pedido.monto_estimado);
-      if (!(monto > 0)) throw new Error("No hay valor a cobrar en el pedido.");
-      if (isDemoMode()) {
-        demoTransicionar(pedido.id, "pago_marcado", "", monto, role);
-        return;
-      }
-      const { error } = await supabase.rpc("transicionar_pedido", {
-        p_pedido: pedido.id,
-        p_to: "pago_marcado",
-        p_nota: "",
-        p_monto_pagado: monto,
-      });
-      if (error) throw error;
-    },
-    onMutate: async () => {
-      await queryClient.cancelQueries({ queryKey: key });
-      const prev = queryClient.getQueryData(key);
-      if (prev) {
-        const now = new Date().toISOString();
-        const monto = Number(pedido.monto_estimado);
-        queryClient.setQueryData(key, {
-          ...prev,
-          pedido: {
-            ...prev.pedido,
-            status: "pago_marcado" as PedidoStatus,
-            status_changed_at: now,
-            monto_pagado: monto > 0 ? monto : prev.pedido.monto_pagado,
-          },
-        });
-      }
-      return { prev };
-    },
-    onError: (e, _v, ctx) => {
-      if (ctx?.prev !== undefined) queryClient.setQueryData(key, ctx.prev);
-      toast.error(errorMessage(e));
-    },
-    onSuccess: () => {
-      toast.success(action.successToast ?? "Pago listo");
-    },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: key });
-      void queryClient.invalidateQueries({ queryKey: ["pedidos"] });
-    },
-  });
-
-  return (
-    <Panel className="border-status-verificado/50 bg-status-verificado/10">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="label-caps text-status-verificado">Cobro</p>
-          <p className="mt-1 text-lg font-semibold">Stock OK — cobra y marca pago listo</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Valor a cobrar: <span className="font-semibold tabular text-foreground">{formatCOP(pedido.monto_estimado)}</span>
-            . Contable deberá confirmar con «Pago verificado».
-          </p>
-        </div>
-        <Button
-          variant="success"
-          size="lg"
-          className="h-14 shrink-0 px-8 text-base font-semibold"
-          onClick={() => mutation.mutate()}
-          disabled={mutation.isPending}
-        >
-          <CircleDollarSign className="size-5" />
-          {mutation.isPending ? "Registrando…" : "Pago listo"}
-        </Button>
-      </div>
-    </Panel>
-  );
+/** Panel de «Pago listo» retirado: Contable verifica directo desde stock. */
+export function PagoListoPanel(_props: { detail: PedidoDetail; role: AppRole | null }) {
+  return null;
 }
 
-/** Contable confirma el cobro marcado por Comercial. */
+/** Contable confirma el cobro (desde stock_verificado o legacy pago_marcado). */
 export function PagoVerificadoPanel({ detail, role }: { detail: PedidoDetail; role: AppRole | null }) {
   const { pedido } = detail;
   const puede = role === "contable" || role === "general";
-  if (pedido.status !== "pago_marcado" || !puede) return null;
+  if ((pedido.status !== "stock_verificado" && pedido.status !== "pago_marcado") || !puede) return null;
 
-  const action = buildAction("pago_marcado", "verificar_pago", "liberado_produccion");
+  const action = buildAction(pedido.status, "verificar_pago", "liberado_produccion");
   const [open, setOpen] = useState(false);
   const queryClient = useQueryClient();
   const key = pedidoQueryOptions(pedido.id).queryKey;
 
   const mutation = useMutation({
     mutationFn: async () => {
+      const monto = Number(pedido.monto_pagado ?? pedido.monto_estimado);
       if (isDemoMode()) {
-        demoTransicionar(pedido.id, "liberado_produccion", "", pedido.monto_pagado, role);
+        demoTransicionar(pedido.id, "liberado_produccion", "", monto > 0 ? monto : null, role);
         return;
       }
       const { error } = await supabase.rpc("transicionar_pedido", {
         p_pedido: pedido.id,
         p_to: "liberado_produccion",
         p_nota: "",
+        ...(monto > 0 ? { p_monto_pagado: monto } : {}),
       });
       if (error) throw error;
     },
@@ -494,6 +414,7 @@ export function PagoVerificadoPanel({ detail, role }: { detail: PedidoDetail; ro
       const prev = queryClient.getQueryData(key);
       if (prev) {
         const now = new Date().toISOString();
+        const monto = Number(pedido.monto_pagado ?? pedido.monto_estimado);
         queryClient.setQueryData(key, {
           ...prev,
           pedido: {
@@ -501,6 +422,7 @@ export function PagoVerificadoPanel({ detail, role }: { detail: PedidoDetail; ro
             status: "liberado_produccion" as PedidoStatus,
             status_changed_at: now,
             released_at: now,
+            monto_pagado: monto > 0 ? monto : prev.pedido.monto_pagado,
           },
         });
       }
@@ -526,9 +448,14 @@ export function PagoVerificadoPanel({ detail, role }: { detail: PedidoDetail; ro
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="label-caps text-status-pago">Verificación de pago</p>
-            <p className="mt-1 text-lg font-semibold">Comercial marcó el cobro</p>
+            <p className="mt-1 text-lg font-semibold">
+              {pedido.status === "stock_verificado" ? "Desposte listo — verifica el cobro" : "Confirma el cobro marcado"}
+            </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Monto: <span className="font-semibold tabular text-foreground">{formatCOP(pedido.monto_pagado ?? pedido.monto_estimado)}</span>
+              Monto:{" "}
+              <span className="font-semibold tabular text-foreground">
+                {formatCOP(pedido.monto_pagado ?? pedido.monto_estimado)}
+              </span>
               . Confirma que el dinero está en la cuenta.
             </p>
           </div>

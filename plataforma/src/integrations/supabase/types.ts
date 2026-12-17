@@ -216,6 +216,10 @@ export type Database = {
           released_at: string | null
           ruta_id: string | null
           ruta_nombre: string | null
+          despacho: Json | null
+          despacho_formato: string | null
+          despachado_at: string | null
+          despachado_por: string | null
           status: Database["public"]["Enums"]["pedido_status"]
           status_changed_at: string
           updated_at: string
@@ -254,6 +258,10 @@ export type Database = {
           released_at?: string | null
           ruta_id?: string | null
           ruta_nombre?: string | null
+          despacho?: Json | null
+          despacho_formato?: string | null
+          despachado_at?: string | null
+          despachado_por?: string | null
           status?: Database["public"]["Enums"]["pedido_status"]
           status_changed_at?: string
           updated_at?: string
@@ -292,6 +300,10 @@ export type Database = {
           released_at?: string | null
           ruta_id?: string | null
           ruta_nombre?: string | null
+          despacho?: Json | null
+          despacho_formato?: string | null
+          despachado_at?: string | null
+          despachado_por?: string | null
           status?: Database["public"]["Enums"]["pedido_status"]
           status_changed_at?: string
           updated_at?: string
@@ -662,6 +674,14 @@ export type Database = {
         Args: { p_id: string }
         Returns: undefined
       }
+      despachador_verificar_empaque: {
+        Args: { p_pedido: string }
+        Returns: Database["public"]["Tables"]["pedidos"]["Row"]
+      }
+      despachador_marcar_listo: {
+        Args: { p_pedido: string; p_formato: string; p_despacho: Json }
+        Returns: Database["public"]["Tables"]["pedidos"]["Row"]
+      }
       admin_upsert_proyeccion: {
         Args: {
           p_fecha: string
@@ -670,6 +690,10 @@ export type Database = {
           p_peso_promedio_canal?: number
         }
         Returns: Database["public"]["Tables"]["proyeccion_dia"]["Row"]
+      }
+      inventario_stock_neto_dia: {
+        Args: { p_fecha?: string }
+        Returns: { codigo_plu: string; kilos: number }[]
       }
       dia_disponibilidad: {
         Args: { p_fecha?: string }
@@ -874,7 +898,7 @@ export type Database = {
       }
     }
     Enums: {
-      app_role: "general" | "comercial" | "contable" | "carnicero" | "inventario"
+      app_role: "general" | "comercial" | "contable" | "carnicero" | "despachador" | "inventario"
       comprobante_resultado: "pendiente" | "aceptado" | "rechazado"
       pedido_origen: "bot" | "comercial_manual"
       preferencia_peso: "por_debajo" | "por_encima"
@@ -886,6 +910,7 @@ export type Database = {
         | "pago_solicitado"
         | "comprobante_recibido"
         | "liberado_produccion"
+        | "por_despachar"
         | "listo_despacho"
         | "notificado_cliente"
         | "archivado"
@@ -1020,7 +1045,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["general", "comercial", "contable", "carnicero", "inventario"],
+      app_role: ["general", "comercial", "contable", "carnicero", "despachador", "inventario"],
       comprobante_resultado: ["pendiente", "aceptado", "rechazado"],
       pedido_origen: ["bot", "comercial_manual"],
       preferencia_peso: ["por_debajo", "por_encima"],
@@ -1032,6 +1057,7 @@ export const Constants = {
         "pago_solicitado",
         "comprobante_recibido",
         "liberado_produccion",
+        "por_despachar",
         "listo_despacho",
         "notificado_cliente",
         "archivado",

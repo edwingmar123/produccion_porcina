@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 const FACTURABLES: PedidoStatus[] = [
   "pago_marcado",
   "liberado_produccion",
+  "por_despachar",
   "listo_despacho",
   "notificado_cliente",
   "archivado",

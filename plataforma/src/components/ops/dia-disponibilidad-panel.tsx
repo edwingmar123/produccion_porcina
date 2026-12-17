@@ -58,7 +58,7 @@ function DisponibilidadBody({
             disponible {formatCantidad(totals.disponible, "KG")}
           </p>
           <p>
-            Real {formatCantidad(totals.real, "KG")} · desfase{" "}
+            Real/Existen {formatCantidad(totals.real, "KG")} (inventario − vendido) · desfase{" "}
             <span className={cn(desfaseTotal > 0.0001 ? "text-amber-700" : desfaseTotal < -0.0001 ? "text-emerald-700" : "")}>
               {formatCantidad(Math.abs(desfaseTotal), "KG")}
               {desfaseTotal > 0.0001 ? " por debajo" : desfaseTotal < -0.0001 ? " por encima" : ""}

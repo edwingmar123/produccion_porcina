@@ -189,13 +189,23 @@ export function demoGetPorcentajesCanal() {
   return out;
 }
 
-/** Kilos reales por PLU registrados por inventario en la fecha. */
+/** Stock neto por PLU = registrado por inventario − vendido (igual que columna Real). */
 export function demoGetInventarioRealKg(fecha = todayBogota()): Record<string, number> {
   const d = read();
-  const out: Record<string, number> = {};
+  const regs: Record<string, number> = {};
   for (const r of d.registros) {
     if (r.fecha !== fecha) continue;
-    out[r.codigo_plu] = (out[r.codigo_plu] ?? 0) + Number(r.kilos);
+    regs[r.codigo_plu] = (regs[r.codigo_plu] ?? 0) + Number(r.kilos);
+  }
+  const vendido: Record<string, number> = {};
+  for (const v of d.vendido) {
+    if (v.fecha !== fecha) continue;
+    vendido[v.codigo_plu] = (vendido[v.codigo_plu] ?? 0) + Number(v.cantidad);
+  }
+  const plus = new Set([...Object.keys(regs), ...Object.keys(vendido)]);
+  const out: Record<string, number> = {};
+  for (const plu of plus) {
+    out[plu] = Math.max((regs[plu] ?? 0) - (vendido[plu] ?? 0), 0);
   }
   return out;
 }
@@ -274,8 +284,8 @@ export function demoDiaDisponibilidad(fecha = todayBogota()): DiaDisponibilidadR
     const regs = d.registros
       .filter((r) => r.fecha === fecha && r.codigo_plu === pl.codigo_plu)
       .reduce((s, r) => s + r.kilos, 0);
-    // Real = solo lo registrado por inventario (Existen en proyección muestra esto)
-    const real_kg = regs;
+    // Existen = Real = registrado − vendido
+    const real_kg = Math.max(regs - vendido, 0);
     const disponible = Math.max(pl.proyectado - vendido, 0);
     const desfase = pl.proyectado - real_kg;
     const avance_pct = pl.proyectado > 0 ? Math.min(Math.round((real_kg / pl.proyectado) * 1000) / 10, 999) : 0;
@@ -285,7 +295,7 @@ export function demoDiaDisponibilidad(fecha = todayBogota()): DiaDisponibilidadR
       codigo_plu: pl.codigo_plu,
       nombre: pl.nombre,
       unidad: pl.unidad,
-      existen: pl.existen,
+      existen: real_kg,
       desposte: pl.desposte,
       proyectado: pl.proyectado,
       vendido,

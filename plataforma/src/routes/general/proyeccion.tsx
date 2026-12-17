@@ -65,7 +65,7 @@ function round4(n: number) {
 }
 
 /**
- * Existen = inventario real (ya en la fila).
+ * Existen = Real = inventario − vendido (ya en la fila).
  * DESPOSTE (kg) = total ingresado × % canal.
  * PROYE = Existen + DESPOSTE.
  */
@@ -87,14 +87,11 @@ function syncDesposteYProye(rows: DraftRow[], totalKg: number): DraftRow[] {
 
 async function fetchInventarioRealKg(fecha: string): Promise<Record<string, number>> {
   if (isDemoMode()) return demoGetInventarioRealKg(fecha);
-  const { data, error } = await supabase
-    .from("inventario_real_registros")
-    .select("codigo_plu, kilos")
-    .eq("fecha", fecha);
+  const { data, error } = await supabase.rpc("inventario_stock_neto_dia", { p_fecha: fecha });
   if (error) throw error;
   const out: Record<string, number> = {};
   for (const r of data ?? []) {
-    out[r.codigo_plu] = (out[r.codigo_plu] ?? 0) + Number(r.kilos);
+    out[r.codigo_plu] = Number(r.kilos) || 0;
   }
   return out;
 }
@@ -203,7 +200,7 @@ function ProyeccionPage() {
           nombre: c.nombre,
           unidad: c.unidad,
           porcentaje: String(pct),
-          // Existen = real de inventario (no el valor viejo de la proyección)
+          // Existen = Real = inventario − vendido
           existen: String(inventarioKg[c.codigo_plu] ?? 0),
           desposte: String(l?.desposte ?? 0),
           proyectado: "0",
@@ -319,7 +316,7 @@ function ProyeccionPage() {
     <RoleLayout me={me}>
       <PageHeader
         title="Proyección del día"
-        description="Existen = inventario real. DESPOSTE = total × % canal. PROYE = Existen + Desposte."
+        description="Existen = Real = inventario − vendido. DESPOSTE = total × % canal. PROYE = Existen + Desposte."
         actions={
           <div className="flex items-center gap-2">
             <Input type="date" className="h-9 w-40" value={fecha} onChange={(e) => setFecha(e.target.value)} />
@@ -389,7 +386,7 @@ function ProyeccionPage() {
               <p className="mb-3 text-xs text-muted-foreground">
                 Totales: existen {formatCantidad(totals.existen, "KG")} · desposte{" "}
                 {formatCantidad(totals.desposte, "KG")} · proyección {formatCantidad(totals.proyectado, "KG")}.{" "}
-                <span className="text-foreground">Existen</span> viene del rol Inventario (solo lectura).{" "}
+                <span className="text-foreground">Existen</span> = inventario − vendido (igual que Real).{" "}
                 <span className="text-foreground">DESPOSTE</span> = total ingresado × % canal.{" "}
                 <span className="text-foreground">PROYE</span> = Existen + DESPOSTE. El % se reutiliza.
               </p>
@@ -431,7 +428,7 @@ function ProyeccionPage() {
                             readOnly
                             value={r.existen}
                             aria-label={`Existen (inventario) ${r.nombre}`}
-                            title="Lo registra el rol Inventario"
+                            title="Inventario registrado − vendido (igual que Real)"
                           />
                         </td>
                         <td className="py-1.5 pr-2">

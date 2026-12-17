@@ -6,7 +6,7 @@ const createUserSchema = z.object({
   email: z.string().trim().email("Correo no válido").max(255),
   password: z.string().min(4, "La contraseña debe tener al menos 4 caracteres").max(72),
   full_name: z.string().trim().min(2, "Escribe el nombre").max(120),
-  role: z.enum(["general", "comercial", "contable", "carnicero", "inventario"]),
+  role: z.enum(["general", "comercial", "contable", "carnicero", "despachador", "inventario"]),
 });
 
 export const crearUsuario = createServerFn({ method: "POST" })

@@ -24,6 +24,7 @@ const HECHOS: PedidoStatus[] = [
   "pago_solicitado",
   "comprobante_recibido",
   "liberado_produccion",
+  "por_despachar",
   "listo_despacho",
   "notificado_cliente",
   "archivado",

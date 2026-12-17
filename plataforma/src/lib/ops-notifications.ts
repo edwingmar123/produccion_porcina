@@ -115,39 +115,69 @@ export function alertForRole(role: AppRole | null | undefined, change: OpsNotify
     };
   }
 
-  // Comercial: Despostador cortó y empacó (stock OK)
-  if ((role === "comercial" || role === "general") && toStatus === "stock_verificado" && fromStatus === "verificado_comercial") {
+  // Contable + Despacho: Despostador cortó y empacó (stock OK)
+  if (
+    (role === "contable" || role === "despachador" || role === "general") &&
+    toStatus === "stock_verificado" &&
+    fromStatus === "verificado_comercial"
+  ) {
+    if (role === "despachador") {
+      return {
+        title: "Por verificar pedido",
+        body: `${codigo}${quien}: desposte terminado. Revisa empaque y corte.`,
+      };
+    }
+    return {
+      title: "Desposte listo — verifica pago",
+      body: `${codigo}${quien}: cortado y empacado. Pulsa «Pago verificado».`,
+    };
+  }
+
+  // Despacho: empaque OK → por despachar
+  if ((role === "despachador" || role === "general") && toStatus === "por_despachar") {
+    return {
+      title: "Por despachar",
+      body: `${codigo}${quien}: empaque OK. Completa datos de salida y entrega a transportadores.`,
+    };
+  }
+
+  // Comercial: aviso informativo de stock OK
+  if (role === "comercial" && toStatus === "stock_verificado" && fromStatus === "verificado_comercial") {
     return {
       title: "Despostador cortó y empacó",
-      body: `${codigo}${quien}: pedido cortado y empacado. Ya puedes marcar «Pago listo».`,
+      body: `${codigo}${quien}: Contable verifica el pago; Despacho revisa la salida.`,
     };
   }
 
-  // Contable: Comercial marcó pago listo
+  // Legacy: pago_marcado
   if ((role === "contable" || role === "general") && toStatus === "pago_marcado") {
     return {
-      title: "Pago listo — verifica",
-      body: `${codigo}${quien}: Comercial marcó el cobro. Pulsa «Pago verificado».`,
+      title: "Pago marcado — verifica",
+      body: `${codigo}${quien}: confirma con «Pago verificado».`,
     };
   }
 
-  // Comercial: Contable verificó el pago
-  if (
-    (role === "comercial" || role === "general") &&
-    toStatus === "liberado_produccion" &&
-    fromStatus === "pago_marcado"
-  ) {
+  // Despacho: Contable verificó el pago (sigue en por verificar si aún no revisó empaque)
+  if ((role === "despachador" || role === "general") && toStatus === "liberado_produccion") {
     return {
       title: "Pago verificado",
-      body: `${codigo}${quien}: Contable confirmó el pago. Ya puedes marcar «Listo para despacho».`,
+      body: `${codigo}${quien}: Contable confirmó el pago. Revisa empaque si aún no lo hiciste.`,
+    };
+  }
+
+  // Comercial: Contable verificó
+  if (role === "comercial" && toStatus === "liberado_produccion") {
+    return {
+      title: "Pago verificado",
+      body: `${codigo}${quien}: Contable confirmó el pago. Despacho sigue el proceso.`,
     };
   }
 
   // Todos: proceso terminado
   if (toStatus === "listo_despacho") {
     return {
-      title: "Pedido terminado",
-      body: `${codigo}${quien}: marcado listo para despacho. El proceso acabó.`,
+      title: "Pedido despachado",
+      body: `${codigo}${quien}: entregado a transportadores / recogida. El proceso acabó.`,
     };
   }
 

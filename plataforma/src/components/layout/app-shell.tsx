@@ -14,6 +14,7 @@ import {
   Menu,
   Beef,
   Package,
+  Truck,
   Tag,
   Users,
 } from "lucide-react";
@@ -52,6 +53,7 @@ function navFor(role: AppRole): NavGroup[] {
             { to: "/comercial/rutas", label: "Rutas", icon: <Package /> },
             { to: "/contable", label: "Contable", icon: <Calculator /> },
             { to: "/carnicero", label: "Despostaje", icon: <Beef /> },
+            { to: "/despachador", label: "Despacho", icon: <Truck /> },
             { to: "/inventario", label: "Inventario", icon: <Package /> },
           ],
         },
@@ -81,6 +83,8 @@ function navFor(role: AppRole): NavGroup[] {
       ];
     case "carnicero":
       return [{ items: [{ to: "/carnicero", label: "Despostaje", icon: <Beef /> }, cuenta, guia] }];
+    case "despachador":
+      return [{ items: [{ to: "/despachador", label: "Despacho", icon: <Truck /> }, cuenta, guia] }];
     case "inventario":
       return [{ items: [{ to: "/inventario", label: "Inventario", icon: <Package /> }, cuenta, guia] }];
   }

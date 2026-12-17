@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as CarniceroRouteImport } from './routes/carnicero'
 import { Route as ComercialRouteImport } from './routes/comercial'
 import { Route as CuentaRouteImport } from './routes/cuenta'
+import { Route as DespachadorRouteImport } from './routes/despachador'
 import { Route as GuiaRouteImport } from './routes/guia'
 import { Route as InventarioRouteImport } from './routes/inventario'
 import { Route as LoginRouteImport } from './routes/login'
@@ -51,6 +52,11 @@ const ComercialRoute = ComercialRouteImport.update({
 const CuentaRoute = CuentaRouteImport.update({
   id: '/cuenta',
   path: '/cuenta',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DespachadorRoute = DespachadorRouteImport.update({
+  id: '/despachador',
+  path: '/despachador',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GuiaRoute = GuiaRouteImport.update({
@@ -154,6 +160,7 @@ export interface FileRoutesByFullPath {
   '/carnicero': typeof CarniceroRoute
   '/comercial': typeof ComercialRouteWithChildren
   '/cuenta': typeof CuentaRoute
+  '/despachador': typeof DespachadorRoute
   '/guia': typeof GuiaRoute
   '/inventario': typeof InventarioRoute
   '/login': typeof LoginRoute
@@ -179,6 +186,7 @@ export interface FileRoutesByTo {
   '/carnicero': typeof CarniceroRoute
   '/comercial': typeof ComercialRouteWithChildren
   '/cuenta': typeof CuentaRoute
+  '/despachador': typeof DespachadorRoute
   '/guia': typeof GuiaRoute
   '/inventario': typeof InventarioRoute
   '/login': typeof LoginRoute
@@ -205,6 +213,7 @@ export interface FileRoutesById {
   '/carnicero': typeof CarniceroRoute
   '/comercial': typeof ComercialRouteWithChildren
   '/cuenta': typeof CuentaRoute
+  '/despachador': typeof DespachadorRoute
   '/guia': typeof GuiaRoute
   '/inventario': typeof InventarioRoute
   '/login': typeof LoginRoute
@@ -232,6 +241,7 @@ export interface FileRouteTypes {
     | '/carnicero'
     | '/comercial'
     | '/cuenta'
+    | '/despachador'
     | '/guia'
     | '/inventario'
     | '/login'
@@ -257,6 +267,7 @@ export interface FileRouteTypes {
     | '/carnicero'
     | '/comercial'
     | '/cuenta'
+    | '/despachador'
     | '/guia'
     | '/inventario'
     | '/login'
@@ -282,6 +293,7 @@ export interface FileRouteTypes {
     | '/carnicero'
     | '/comercial'
     | '/cuenta'
+    | '/despachador'
     | '/guia'
     | '/inventario'
     | '/login'
@@ -308,6 +320,7 @@ export interface RootRouteChildren {
   CarniceroRoute: typeof CarniceroRoute
   ComercialRoute: typeof ComercialRouteWithChildren
   CuentaRoute: typeof CuentaRoute
+  DespachadorRoute: typeof DespachadorRoute
   GuiaRoute: typeof GuiaRoute
   InventarioRoute: typeof InventarioRoute
   LoginRoute: typeof LoginRoute
@@ -355,6 +368,13 @@ declare module '@tanstack/react-router' {
       path: '/cuenta'
       fullPath: '/cuenta'
       preLoaderRoute: typeof CuentaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/despachador': {
+      id: '/despachador'
+      path: '/despachador'
+      fullPath: '/despachador'
+      preLoaderRoute: typeof DespachadorRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/guia': {
@@ -521,6 +541,7 @@ const rootRouteChildren: RootRouteChildren = {
   CarniceroRoute: CarniceroRoute,
   ComercialRoute: ComercialRouteWithChildren,
   CuentaRoute: CuentaRoute,
+  DespachadorRoute: DespachadorRoute,
   GuiaRoute: GuiaRoute,
   InventarioRoute: InventarioRoute,
   LoginRoute: LoginRoute,

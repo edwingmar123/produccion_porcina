@@ -6,10 +6,17 @@ import { requireRole } from "@/lib/queries";
 export const Route = createFileRoute("/guia")({
   ssr: false,
   beforeLoad: async ({ context }) => {
-    const me = await requireRole(context.queryClient, ["general", "comercial", "contable", "carnicero"]);
+    const me = await requireRole(context.queryClient, [
+      "general",
+      "comercial",
+      "contable",
+      "carnicero",
+      "despachador",
+      "inventario",
+    ]);
     return { me };
   },
-  head: () => ({ meta: [{ title: "Guía rápida · Porcicola Ops" }] }),
+  head: () => ({ meta: [{ title: "Guía · Porcicola Ops" }] }),
   component: GuiaPage,
 });
 
@@ -17,42 +24,47 @@ function GuiaPage() {
   const { me } = Route.useRouteContext();
   return (
     <RoleLayout me={me}>
-      <PageHeader title="Guía rápida" description="Flujo feliz de un pedido (prepago) y botones canónicos." />
+      <PageHeader title="Guía rápida" description="Flujo operativo actual de un pedido." />
       <PageBody className="space-y-4">
-        <Panel title="Flujo">
-          <ol className="list-decimal space-y-2 pl-5 text-sm">
-            <li>El bot (o Comercial) crea el pedido en <strong>Capturado</strong>.</li>
+        <Panel title="Camino feliz">
+          <ol className="list-decimal space-y-2 pl-5 text-sm text-muted-foreground">
             <li>
-              <strong>Comercial</strong> revisa y pulsa <em>Verificar pedido</em>.
+              <strong>Comercial</strong> revisa y pulsa <em>Pedido verificado</em>.
             </li>
             <li>
-              El pedido aparece en Contable y en Carnicero como <em>Espera aprobación</em> (solo lectura para el carnicero).
+              <strong>Despostador</strong> corta, empaca, registra peso real y pulsa <em>Hecho</em>.
             </li>
             <li>
-              <strong>Contable</strong> pulsa <em>Solicitar pago al cliente</em> (WhatsApp simulado).
-            </li>
-            <li>Se adjunta el comprobante → Contable pulsa <em>Validar pago y liberar</em>.</li>
-            <li>
-              <strong>Carnicero</strong> trabaja y pulsa <em>Marcar listo para despacho</em>.
+              <strong>Contable</strong> confirma el cobro con <em>Pago verificado</em>.
             </li>
             <li>
-              Contable pulsa <em>Notificar cliente y archivar</em>. Queda en históricos.
+              <strong>Despachador</strong> en <em>Por verificar pedido</em> confirma empaque/corte →{" "}
+              <em>Por despachar</em>: completa formato de salida y entrega a transportadores →{" "}
+              <em>Despachado</em> (solo consulta).
             </li>
           </ol>
         </Panel>
-        <Panel title="Botones canónicos">
-          <ul className="space-y-1 font-mono text-sm">
-            <li>Verificar pedido</li>
-            <li>Solicitar pago al cliente</li>
-            <li>Validar pago y liberar</li>
-            <li>Marcar listo para despacho</li>
-            <li>Notificar cliente y archivar</li>
+        <Panel title="Formatos de despacho">
+          <ul className="space-y-1 text-sm text-muted-foreground">
+            <li>
+              <strong>Valle 1 / Valle 2 / Risaralda</strong> → CP-FR-009
+            </li>
+            <li>
+              <strong>Cartago</strong> → CP-FR-010
+            </li>
+            <li>
+              <strong>Recogida en planta</strong> → CP-FR-012 (guía de transporte)
+            </li>
           </ul>
         </Panel>
-        <Panel title="Regla clave">
-          <p className="text-sm text-muted-foreground">
-            Un solo Pedido. Visible ≠ accionable: Carnicero puede ver temprano, pero solo actúa cuando Contable libera la producción.
-          </p>
+        <Panel title="Botones canónicos">
+          <ul className="space-y-1 font-mono text-sm">
+            <li>Pedido verificado</li>
+            <li>Hecho (desposte)</li>
+            <li>Pago verificado</li>
+            <li>Empaque OK · Por despachar</li>
+            <li>Despachar</li>
+          </ul>
         </Panel>
       </PageBody>
     </RoleLayout>
