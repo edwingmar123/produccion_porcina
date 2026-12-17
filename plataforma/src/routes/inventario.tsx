@@ -66,7 +66,7 @@ function InventarioPage() {
         title="Inventario real"
         description={
           canEdit
-            ? "Registra los kilos a medida que se corta y se pesa. El real del día = existen (proyección) + registros."
+            ? "Registra los kilos reales presentes. Ese valor alimenta la columna Existen de la proyección del admin."
             : "Vista de solo lectura. El registro de pesos lo hace el rol Inventario."
         }
       />

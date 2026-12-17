@@ -12,6 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { isDemoMode } from "@/lib/demo-mode";
 import { errorMessage, formatCantidad } from "@/lib/pedidos";
 import {
+  demoGetInventarioRealKg,
   demoGetPorcentajesCanal,
   demoGetProyeccion,
   demoUpsertProyeccion,
@@ -63,18 +64,39 @@ function round4(n: number) {
   return Math.round(n * 10000) / 10000;
 }
 
-/** PROYE (kg) = total ingresado × % canal. DESPOSTE y Existen son manuales. */
-function syncProyeFromCanal(rows: DraftRow[], totalKg: number): DraftRow[] {
+/**
+ * Existen = inventario real (ya en la fila).
+ * DESPOSTE (kg) = total ingresado × % canal.
+ * PROYE = Existen + DESPOSTE.
+ */
+function syncDesposteYProye(rows: DraftRow[], totalKg: number): DraftRow[] {
   return rows.map((r) => {
+    const existen = Number(r.existen) || 0;
     if (r.unidad !== "KG") {
-      // En und el % no aplica: proyección = existen + desposte (ambos manuales)
-      const existen = Number(r.existen) || 0;
       const desposte = Number(r.desposte) || 0;
       return { ...r, proyectado: String(round4(existen + desposte)) };
     }
-    const pct = Number(r.porcentaje) || 0;
-    return { ...r, proyectado: String(kgDesdePorcentaje(totalKg, pct)) };
+    const desposte = kgDesdePorcentaje(totalKg, Number(r.porcentaje) || 0);
+    return {
+      ...r,
+      desposte: String(desposte),
+      proyectado: String(round4(existen + desposte)),
+    };
   });
+}
+
+async function fetchInventarioRealKg(fecha: string): Promise<Record<string, number>> {
+  if (isDemoMode()) return demoGetInventarioRealKg(fecha);
+  const { data, error } = await supabase
+    .from("inventario_real_registros")
+    .select("codigo_plu, kilos")
+    .eq("fecha", fecha);
+  if (error) throw error;
+  const out: Record<string, number> = {};
+  for (const r of data ?? []) {
+    out[r.codigo_plu] = (out[r.codigo_plu] ?? 0) + Number(r.kilos);
+  }
+  return out;
 }
 
 function ProyeccionPage() {
@@ -99,10 +121,11 @@ function ProyeccionPage() {
 
   const loadExisting = useMutation({
     mutationFn: async (f: string) => {
+      const inventarioKg = await fetchInventarioRealKg(f);
       if (isDemoMode()) {
         const proy = demoGetProyeccion(f);
         const pctDefaults = demoGetPorcentajesCanal();
-        return { proy, pctDefaults };
+        return { proy, pctDefaults, inventarioKg };
       }
       const { data: cab } = await supabase.from("proyeccion_dia").select("*").eq("fecha", f).maybeSingle();
       const { data: catPct } = await supabase.from("catalogo_cortes").select("codigo_plu, porcentaje_canal");
@@ -118,17 +141,18 @@ function ProyeccionPage() {
           .order("fecha", { ascending: false })
           .limit(1)
           .maybeSingle();
-        if (!last) return { proy: null, pctDefaults };
+        if (!last) return { proy: null, pctDefaults, inventarioKg };
         const { data: lineas } = await supabase.from("proyeccion_dia_lineas").select("*").eq("fecha", last.fecha);
         return {
           proy: {
             fecha: last.fecha,
             updated_at: last.updated_at,
-            canales: Number((last as { canales?: number }).canales) || 0,
-            peso_promedio_canal: Number((last as { peso_promedio_canal?: number }).peso_promedio_canal) || 0,
+            canales: Number(last.canales) || 0,
+            peso_promedio_canal: Number(last.peso_promedio_canal) || 0,
             lineas: lineas ?? [],
           },
           pctDefaults,
+          inventarioKg,
         };
       }
       const { data: lineas } = await supabase.from("proyeccion_dia_lineas").select("*").eq("fecha", f);
@@ -136,14 +160,15 @@ function ProyeccionPage() {
         proy: {
           fecha: cab.fecha,
           updated_at: cab.updated_at,
-          canales: Number((cab as { canales?: number }).canales) || 0,
-          peso_promedio_canal: Number((cab as { peso_promedio_canal?: number }).peso_promedio_canal) || 0,
+          canales: Number(cab.canales) || 0,
+          peso_promedio_canal: Number(cab.peso_promedio_canal) || 0,
           lineas: lineas ?? [],
         },
         pctDefaults,
+        inventarioKg,
       };
     },
-    onSuccess: ({ proy, pctDefaults }) => {
+    onSuccess: ({ proy, pctDefaults, inventarioKg }) => {
       const catalog = catQ.data ?? [];
       if (!proy) {
         const rows: DraftRow[] = catalog.map((c) => ({
@@ -151,13 +176,13 @@ function ProyeccionPage() {
           nombre: c.nombre,
           unidad: c.unidad,
           porcentaje: String(pctDefaults[c.codigo_plu] ?? defaultPorcentajeCanal(c.codigo_plu, c.unidad)),
-          existen: "0",
+          existen: String(inventarioKg[c.codigo_plu] ?? 0),
           desposte: "0",
           proyectado: "0",
         }));
         setCanales("0");
         setPesoPromedio("0");
-        setDraft(rows);
+        setDraft(syncDesposteYProye(rows, 0));
         setUpdatedAt(undefined);
         return;
       }
@@ -168,15 +193,7 @@ function ProyeccionPage() {
       setPesoPromedio(String(nPeso));
       const byPlu = new Map(proy.lineas.map((l) => [l.codigo_plu, l]));
       const rows: DraftRow[] = catalog.map((c) => {
-        const l = byPlu.get(c.codigo_plu) as
-          | {
-              existen?: number;
-              desposte?: number;
-              porcentaje_canal?: number;
-            }
-          | undefined;
-        const existen = Number(l?.existen ?? 0);
-        const desposte = Number(l?.desposte ?? 0);
+        const l = byPlu.get(c.codigo_plu) as { porcentaje_canal?: number; desposte?: number } | undefined;
         const pct =
           l?.porcentaje_canal != null
             ? Number(l.porcentaje_canal)
@@ -186,12 +203,13 @@ function ProyeccionPage() {
           nombre: c.nombre,
           unidad: c.unidad,
           porcentaje: String(pct),
-          existen: String(existen),
-          desposte: String(desposte),
+          // Existen = real de inventario (no el valor viejo de la proyección)
+          existen: String(inventarioKg[c.codigo_plu] ?? 0),
+          desposte: String(l?.desposte ?? 0),
           proyectado: "0",
         };
       });
-      setDraft(syncProyeFromCanal(rows, totalIngresadoKg(nCanales, nPeso)));
+      setDraft(syncDesposteYProye(rows, totalIngresadoKg(nCanales, nPeso)));
     },
   });
 
@@ -202,14 +220,25 @@ function ProyeccionPage() {
 
   const saveM = useMutation({
     mutationFn: async () => {
-      const lineas = draft.map((r) => {
+      const nCanales = Number(canales) || 0;
+      const nPeso = Number(pesoPromedio) || 0;
+      const total = totalIngresadoKg(nCanales, nPeso);
+      // Refrescar existen desde inventario al guardar
+      const inventarioKg = await fetchInventarioRealKg(fecha);
+      const synced = syncDesposteYProye(
+        draft.map((r) => ({
+          ...r,
+          existen: String(inventarioKg[r.codigo_plu] ?? 0),
+        })),
+        total,
+      );
+      setDraft(synced);
+      const lineas = synced.map((r) => {
         const existen = Number(r.existen) || 0;
-        const desposte = Number(r.desposte) || 0;
         const porcentaje_canal = Number(r.porcentaje) || 0;
-        const proyectado =
-          r.unidad === "KG"
-            ? kgDesdePorcentaje(totalIngresadoKg(Number(canales) || 0, Number(pesoPromedio) || 0), porcentaje_canal)
-            : Number(r.proyectado) || existen + desposte;
+        const desposte =
+          r.unidad === "KG" ? kgDesdePorcentaje(total, porcentaje_canal) : Number(r.desposte) || 0;
+        const proyectado = round4(existen + desposte);
         return {
           codigo_plu: r.codigo_plu,
           nombre: r.nombre,
@@ -220,8 +249,6 @@ function ProyeccionPage() {
           porcentaje_canal,
         };
       });
-      const nCanales = Number(canales) || 0;
-      const nPeso = Number(pesoPromedio) || 0;
       if (isDemoMode()) {
         const r = demoUpsertProyeccion(fecha, lineas, nCanales, nPeso);
         return r.updated_at;
@@ -259,42 +286,51 @@ function ProyeccionPage() {
   function setCanalesAndRecalc(value: string) {
     setCanales(value);
     const total = totalIngresadoKg(Number(value) || 0, Number(pesoPromedio) || 0);
-    setDraft((rows) => syncProyeFromCanal(rows, total));
+    setDraft((rows) => syncDesposteYProye(rows, total));
   }
 
   function setPesoAndRecalc(value: string) {
     setPesoPromedio(value);
     const total = totalIngresadoKg(Number(canales) || 0, Number(value) || 0);
-    setDraft((rows) => syncProyeFromCanal(rows, total));
+    setDraft((rows) => syncDesposteYProye(rows, total));
   }
 
-  function patch(i: number, field: "existen" | "desposte" | "porcentaje", value: string) {
-    setDraft((rows) => {
-      const next = rows.map((r, idx) => (idx === i ? { ...r, [field]: value } : r));
-      if (field === "porcentaje") {
-        return syncProyeFromCanal(next, totalKg);
-      }
-      // Existen / Desposte manuales: en und sí afectan PROYE; en kg PROYE sigue siendo total × %
-      return next.map((r, idx) => {
+  function patchPorcentaje(i: number, value: string) {
+    setDraft((rows) =>
+      syncDesposteYProye(
+        rows.map((r, idx) => (idx === i ? { ...r, porcentaje: value } : r)),
+        totalKg,
+      ),
+    );
+  }
+
+  function patchDesposteUnd(i: number, value: string) {
+    setDraft((rows) =>
+      rows.map((r, idx) => {
         if (idx !== i) return r;
-        if (r.unidad === "UND") {
-          const existen = Number(field === "existen" ? value : r.existen) || 0;
-          const desposte = Number(field === "desposte" ? value : r.desposte) || 0;
-          return { ...r, proyectado: String(round4(existen + desposte)) };
-        }
-        return r;
-      });
-    });
+        const existen = Number(r.existen) || 0;
+        const desposte = Number(value) || 0;
+        return { ...r, desposte: value, proyectado: String(round4(existen + desposte)) };
+      }),
+    );
   }
 
   return (
     <RoleLayout me={me}>
       <PageHeader
         title="Proyección del día"
-        description="PROYE (kg) = total ingresado × % canal. DESPOSTE y Existen son manuales."
+        description="Existen = inventario real. DESPOSTE = total × % canal. PROYE = Existen + Desposte."
         actions={
           <div className="flex items-center gap-2">
             <Input type="date" className="h-9 w-40" value={fecha} onChange={(e) => setFecha(e.target.value)} />
+            <Button
+              type="button"
+              variant="outline"
+              disabled={loadExisting.isPending}
+              onClick={() => loadExisting.mutate(fecha)}
+            >
+              Actualizar Existen
+            </Button>
             <Button disabled={saveM.isPending || draft.length === 0} onClick={() => saveM.mutate()}>
               Guardar proyección
             </Button>
@@ -353,8 +389,9 @@ function ProyeccionPage() {
               <p className="mb-3 text-xs text-muted-foreground">
                 Totales: existen {formatCantidad(totals.existen, "KG")} · desposte{" "}
                 {formatCantidad(totals.desposte, "KG")} · proyección {formatCantidad(totals.proyectado, "KG")}.{" "}
-                <span className="text-foreground">PROYE = total ingresado × % canal</span>
-                {" "}(automático). Existen y DESPOSTE son manuales. El % se reutiliza; en und PROYE = Existen + Desposte.
+                <span className="text-foreground">Existen</span> viene del rol Inventario (solo lectura).{" "}
+                <span className="text-foreground">DESPOSTE</span> = total ingresado × % canal.{" "}
+                <span className="text-foreground">PROYE</span> = Existen + DESPOSTE. El % se reutiliza.
               </p>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -383,31 +420,41 @@ function ProyeccionPage() {
                             step="0.01"
                             disabled={r.unidad === "UND"}
                             value={r.porcentaje}
-                            onChange={(e) => patch(i, "porcentaje", e.target.value)}
+                            onChange={(e) => patchPorcentaje(i, e.target.value)}
                             aria-label={`% canal ${r.nombre}`}
                           />
                         </td>
                         <td className="py-1.5 pr-2">
                           <Input
-                            className="h-8 w-28"
-                            type="number"
-                            min="0"
-                            step="0.0001"
+                            className="h-8 w-28 bg-muted"
+                            type="text"
+                            readOnly
                             value={r.existen}
-                            onChange={(e) => patch(i, "existen", e.target.value)}
-                            aria-label={`Existen ${r.nombre}`}
+                            aria-label={`Existen (inventario) ${r.nombre}`}
+                            title="Lo registra el rol Inventario"
                           />
                         </td>
                         <td className="py-1.5 pr-2">
-                          <Input
-                            className="h-8 w-28"
-                            type="number"
-                            min="0"
-                            step="0.0001"
-                            value={r.desposte}
-                            onChange={(e) => patch(i, "desposte", e.target.value)}
-                            aria-label={`Desposte ${r.nombre}`}
-                          />
+                          {r.unidad === "KG" ? (
+                            <Input
+                              className="h-8 w-28 bg-muted"
+                              type="text"
+                              readOnly
+                              value={r.desposte}
+                              aria-label={`Desposte ${r.nombre}`}
+                              title="DESPOSTE = total ingresado × % canal"
+                            />
+                          ) : (
+                            <Input
+                              className="h-8 w-28"
+                              type="number"
+                              min="0"
+                              step="1"
+                              value={r.desposte}
+                              onChange={(e) => patchDesposteUnd(i, e.target.value)}
+                              aria-label={`Desposte ${r.nombre}`}
+                            />
+                          )}
                         </td>
                         <td className="py-1.5">
                           <Input
@@ -416,11 +463,7 @@ function ProyeccionPage() {
                             readOnly
                             value={r.proyectado}
                             aria-label={`Proyección ${r.nombre}`}
-                            title={
-                              r.unidad === "KG"
-                                ? "PROYE = total ingresado × % canal"
-                                : "PROYE = Existen + DESPOSTE"
-                            }
+                            title="PROYE = Existen + DESPOSTE"
                           />
                         </td>
                       </tr>

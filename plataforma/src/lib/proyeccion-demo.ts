@@ -189,6 +189,17 @@ export function demoGetPorcentajesCanal() {
   return out;
 }
 
+/** Kilos reales por PLU registrados por inventario en la fecha. */
+export function demoGetInventarioRealKg(fecha = todayBogota()): Record<string, number> {
+  const d = read();
+  const out: Record<string, number> = {};
+  for (const r of d.registros) {
+    if (r.fecha !== fecha) continue;
+    out[r.codigo_plu] = (out[r.codigo_plu] ?? 0) + Number(r.kilos);
+  }
+  return out;
+}
+
 export function demoGetProyeccion(fecha = todayBogota()) {
   const d = read();
   const activa = demoProyeccionFechaActiva(fecha);
@@ -263,7 +274,8 @@ export function demoDiaDisponibilidad(fecha = todayBogota()): DiaDisponibilidadR
     const regs = d.registros
       .filter((r) => r.fecha === fecha && r.codigo_plu === pl.codigo_plu)
       .reduce((s, r) => s + r.kilos, 0);
-    const real_kg = pl.existen + regs;
+    // Real = solo lo registrado por inventario (Existen en proyección muestra esto)
+    const real_kg = regs;
     const disponible = Math.max(pl.proyectado - vendido, 0);
     const desfase = pl.proyectado - real_kg;
     const avance_pct = pl.proyectado > 0 ? Math.min(Math.round((real_kg / pl.proyectado) * 1000) / 10, 999) : 0;
