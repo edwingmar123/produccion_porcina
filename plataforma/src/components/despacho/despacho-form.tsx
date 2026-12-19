@@ -1,3 +1,5 @@
+import { useEffect, useMemo, useState } from "react";
+import { SuggestInput, type SuggestItem } from "@/components/common/suggest-input";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -9,6 +11,25 @@ import {
   type SiNo,
   DESPACHO_FORMATO_LABEL,
 } from "@/lib/despacho";
+import { listConductoresLocal, type ConductorRecurrente } from "@/lib/offline-db";
+
+function useConductorSuggest() {
+  const [rows, setRows] = useState<ConductorRecurrente[]>([]);
+  useEffect(() => {
+    void listConductoresLocal().then(setRows);
+  }, []);
+  const items: SuggestItem[] = useMemo(
+    () =>
+      rows.map((c) => ({
+        id: c.key,
+        primary: c.nombre || c.placa,
+        secondary: [c.placa, c.cedula].filter(Boolean).join(" · "),
+        data: c,
+      })),
+    [rows],
+  );
+  return { items, refresh: () => void listConductoresLocal().then(setRows) };
+}
 
 const VEHICULO_ITEMS: { key: keyof DespachoSalida["vehiculo"]; label: string }[] = [
   { key: "paredes", label: "Paredes" },
@@ -101,6 +122,7 @@ export function DespachoSalidaForm({
   showCiudadDestino?: boolean;
 }) {
   const set = <K extends keyof DespachoSalida>(k: K, v: DespachoSalida[K]) => onChange({ ...value, [k]: v });
+  const { items } = useConductorSuggest();
   return (
     <div className="space-y-5">
       <div>
@@ -116,7 +138,21 @@ export function DespachoSalidaForm({
           </div>
           <div>
             <Label className="text-xs">Placa del vehículo</Label>
-            <Input value={value.placa_vehiculo} onChange={(e) => set("placa_vehiculo", e.target.value.toUpperCase())} maxLength={10} />
+            <SuggestInput
+              value={value.placa_vehiculo}
+              maxLength={10}
+              items={items}
+              placeholder="Placa…"
+              onChange={(v) => set("placa_vehiculo", v.toUpperCase())}
+              onPick={(it) => {
+                const c = it.data as ConductorRecurrente;
+                onChange({
+                  ...value,
+                  placa_vehiculo: c.placa || value.placa_vehiculo,
+                  nombre_conductor: c.nombre || value.nombre_conductor,
+                });
+              }}
+            />
           </div>
           <div>
             <Label className="text-xs">Temp. vehículo (°C)</Label>
@@ -140,7 +176,21 @@ export function DespachoSalidaForm({
           </div>
           <div className="sm:col-span-2">
             <Label className="text-xs">Nombre del conductor / responsable</Label>
-            <Input value={value.nombre_conductor} onChange={(e) => set("nombre_conductor", e.target.value)} maxLength={120} />
+            <SuggestInput
+              value={value.nombre_conductor}
+              maxLength={120}
+              items={items}
+              placeholder="Conductor…"
+              onChange={(v) => set("nombre_conductor", v)}
+              onPick={(it) => {
+                const c = it.data as ConductorRecurrente;
+                onChange({
+                  ...value,
+                  nombre_conductor: c.nombre || value.nombre_conductor,
+                  placa_vehiculo: c.placa || value.placa_vehiculo,
+                });
+              }}
+            />
           </div>
           {showCiudadDestino ? (
             <p className="sm:col-span-2 text-xs text-muted-foreground">Ciudad destino sale del pedido / ruta.</p>
@@ -208,6 +258,7 @@ export function DespachoRecogidaForm({
   onChange: (v: DespachoRecogida) => void;
 }) {
   const set = <K extends keyof DespachoRecogida>(k: K, v: DespachoRecogida[K]) => onChange({ ...value, [k]: v });
+  const { items } = useConductorSuggest();
   return (
     <div className="space-y-5">
       <div className="grid gap-3 sm:grid-cols-2">
@@ -311,7 +362,22 @@ export function DespachoRecogidaForm({
           </div>
           <div>
             <Label className="text-xs">Placa</Label>
-            <Input value={value.placa} onChange={(e) => set("placa", e.target.value.toUpperCase())} maxLength={10} />
+            <SuggestInput
+              value={value.placa}
+              maxLength={10}
+              items={items}
+              placeholder="Placa…"
+              onChange={(v) => set("placa", v.toUpperCase())}
+              onPick={(it) => {
+                const c = it.data as ConductorRecurrente;
+                onChange({
+                  ...value,
+                  placa: c.placa || value.placa,
+                  conductor_nombre: c.nombre || value.conductor_nombre,
+                  conductor_cedula: c.cedula || value.conductor_cedula,
+                });
+              }}
+            />
           </div>
           <div>
             <Label className="text-xs">Tipo de conservación</Label>
@@ -330,7 +396,21 @@ export function DespachoRecogidaForm({
           </div>
           <div>
             <Label className="text-xs">Conductor · nombre</Label>
-            <Input value={value.conductor_nombre} onChange={(e) => set("conductor_nombre", e.target.value)} />
+            <SuggestInput
+              value={value.conductor_nombre}
+              items={items}
+              placeholder="Conductor…"
+              onChange={(v) => set("conductor_nombre", v)}
+              onPick={(it) => {
+                const c = it.data as ConductorRecurrente;
+                onChange({
+                  ...value,
+                  conductor_nombre: c.nombre || value.conductor_nombre,
+                  placa: c.placa || value.placa,
+                  conductor_cedula: c.cedula || value.conductor_cedula,
+                });
+              }}
+            />
           </div>
           <div>
             <Label className="text-xs">Conductor · cédula</Label>

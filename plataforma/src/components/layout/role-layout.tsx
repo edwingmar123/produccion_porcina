@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { OfflineBanner } from "@/components/common/offline-banner";
 import { AppShell } from "@/components/layout/app-shell";
 import { OpsNotifyOverlay } from "@/components/ops/ops-notify-overlay";
 import { useRealtimePedidos } from "@/hooks/use-realtime-pedidos";
@@ -11,6 +12,7 @@ export function RoleLayout({ me, children }: { me: Me; children: ReactNode }) {
   useOpsNotifications(me.role);
   return (
     <AppShell me={me}>
+      <OfflineBanner />
       {children}
       <OpsNotifyOverlay />
     </AppShell>

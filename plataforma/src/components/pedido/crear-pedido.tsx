@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { PedidoForm, emptyCliente, lineasToPayload, type PedidoFormValue } from "./pedido-form";
 import { isDemoMode } from "@/lib/demo-mode";
 import { demoCrearPedido } from "@/lib/demo-store";
+import { clearDraft, enqueuePending, isOnline, upsertClienteLocal } from "@/lib/offline-db";
 import { CATALOGO, errorMessage } from "@/lib/pedidos";
 
 const DEMO_NOMBRES = ["Juliana Restrepo", "Restaurante Sabor Paisa", "Óscar Iván Mejía", "Asadero El Carbón", "Beatriz Elena Cano", "Tienda La Esquina", "Camilo Andrés Duque"];
@@ -84,6 +85,26 @@ export function CrearPedidoManualButton() {
   const queryClient = useQueryClient();
   const m = useMutation({
     mutationFn: async (v: PedidoFormValue) => {
+      void upsertClienteLocal({
+        cliente_nombre: v.cliente.cliente_nombre,
+        cliente_telefono: v.cliente.cliente_telefono,
+        cliente_cedula: v.cliente.cliente_cedula,
+        cliente_direccion: v.cliente.cliente_direccion,
+        cliente_barrio: v.cliente.cliente_barrio,
+        cliente_ciudad: v.cliente.cliente_ciudad,
+        ruta_id: v.cliente.ruta_id,
+        ruta_nombre: v.cliente.ruta_nombre,
+      });
+      if (!isOnline() && !isDemoMode()) {
+        await enqueuePending("crear_pedido", {
+          p_origen: "comercial_manual",
+          p_cliente: v.cliente,
+          p_lineas: lineasToPayload(v.lineas),
+          p_notas: v.notas,
+          p_preferencia_peso: v.preferencia_peso,
+        });
+        return { id: "offline", codigo: "PENDIENTE", offline: true as const };
+      }
       if (isDemoMode()) {
         return demoCrearPedido(
           "comercial_manual",
@@ -100,10 +121,28 @@ export function CrearPedidoManualButton() {
         p_notas: v.notas,
         p_preferencia_peso: v.preferencia_peso,
       });
-      if (error) throw error;
+      if (error) {
+        if (!isOnline() || /Failed to fetch|NetworkError|fetch/i.test(error.message)) {
+          await enqueuePending("crear_pedido", {
+            p_origen: "comercial_manual",
+            p_cliente: v.cliente,
+            p_lineas: lineasToPayload(v.lineas),
+            p_notas: v.notas,
+            p_preferencia_peso: v.preferencia_peso,
+          });
+          return { id: "offline", codigo: "PENDIENTE", offline: true as const };
+        }
+        throw error;
+      }
       return data;
     },
-    onSuccess: (p) => {
+    onSuccess: async (p) => {
+      await clearDraft("pedido-form-draft");
+      if (p && typeof p === "object" && "offline" in p && p.offline) {
+        toast.message("Sin internet: el pedido quedó guardado localmente y se enviará al reconectar.");
+        setOpen(false);
+        return;
+      }
       toast.success(`Pedido ${p.codigo} creado`);
       setOpen(false);
       void queryClient.invalidateQueries({ queryKey: ["pedidos"] });

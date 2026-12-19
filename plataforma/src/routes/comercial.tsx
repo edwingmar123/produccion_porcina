@@ -1,14 +1,15 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Outlet, createFileRoute, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { RoleLayout } from "@/components/layout/role-layout";
 import { PageBody, PageHeader, PageSkeleton } from "@/components/common/page";
 import { PedidosTable } from "@/components/common/pedidos-table";
+import { PedidosHistorico } from "@/components/common/pedidos-historico";
 import { QueueTabs } from "@/components/common/queue-tabs";
 import { DiaDisponibilidadPanel } from "@/components/ops/dia-disponibilidad-panel";
 import { CrearPedidoDemoButton, CrearPedidoManualButton } from "@/components/pedido/crear-pedido";
 import type { PedidoStatus } from "@/lib/pedidos";
-import { pedidosQueryOptions, requireRole } from "@/lib/queries";
+import { countPedidosByStatus, pedidosQueryOptions, requireRole } from "@/lib/queries";
 
 /** Nuevos pedidos del bot / captura. */
 const POR_VERIFICAR: PedidoStatus[] = ["capturado"];
@@ -18,7 +19,7 @@ const VERIFICADOS: PedidoStatus[] = ["verificado_comercial"];
 const EN_PROCESO: PedidoStatus[] = ["stock_verificado", "pago_marcado", "liberado_produccion", "por_despachar"];
 /** Legacy cobro WhatsApp / QR. */
 const EN_CIERRE: PedidoStatus[] = ["pago_solicitado", "comprobante_recibido"];
-/** Terminados. */
+/** Terminados (paginado / filtrado bajo demanda). */
 const HISTORICO: PedidoStatus[] = [
   "listo_despacho",
   "notificado_cliente",
@@ -27,6 +28,8 @@ const HISTORICO: PedidoStatus[] = [
   "cancelado",
   "en_correccion",
 ];
+
+const ACTIVOS = [...POR_VERIFICAR, ...VERIFICADOS, ...EN_PROCESO, ...EN_CIERRE] as PedidoStatus[];
 
 export const Route = createFileRoute("/comercial")({
   ssr: false,
@@ -49,8 +52,18 @@ function ComercialShell() {
 function ComercialPage() {
   const { me } = Route.useRouteContext();
   const [tab, setTab] = useState("verificar");
-  const allStatuses = [...POR_VERIFICAR, ...VERIFICADOS, ...EN_PROCESO, ...EN_CIERRE, ...HISTORICO] as PedidoStatus[];
-  const q = useQuery(pedidosQueryOptions(allStatuses));
+  const q = useQuery(pedidosQueryOptions(ACTIVOS));
+  const [histCount, setHistCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void countPedidosByStatus(HISTORICO).then((n) => {
+      if (!cancelled) setHistCount(n);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [q.dataUpdatedAt]);
 
   const queues = useMemo(() => {
     const list = q.data ?? [];
@@ -103,9 +116,7 @@ function ComercialPage() {
         hint: (
           <>
             <p className="font-medium text-foreground">Desposte listo.</p>
-            <p>
-              Contable verifica el pago y el despachador completa la salida («Listo para despacho»). Solo consulta.
-            </p>
+            <p>Contable verifica el pago y el despachador completa la salida. Solo consulta.</p>
           </>
         ),
         content: (
@@ -132,17 +143,27 @@ function ComercialPage() {
       {
         value: "historico",
         label: "Terminados",
-        count: filter(HISTORICO).length,
+        count: histCount ?? 0,
         hint: (
           <>
             <p className="font-medium text-foreground">Trabajo terminado.</p>
-            <p>Listos para despacho, archivados, rechazados o cancelados. Solo consulta.</p>
+            <p>
+              Se cargan de a 20 (los más recientes). Filtra por cliente o fechas; «Cargar más» trae de la base de
+              datos.
+            </p>
           </>
         ),
-        content: <PedidosTable pedidos={filter(HISTORICO)} timer="duracion" emptyTitle="Sin terminados aún" />,
+        content: (
+          <PedidosHistorico
+            statuses={HISTORICO}
+            timer="duracion"
+            emptyTitle="Sin terminados aún"
+            emptyDescription="Cuando haya pedidos cerrados, aparecerán aquí."
+          />
+        ),
       },
     ];
-  }, [q.data]);
+  }, [q.data, histCount]);
 
   return (
     <RoleLayout me={me}>

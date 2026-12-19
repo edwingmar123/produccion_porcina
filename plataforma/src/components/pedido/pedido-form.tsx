@@ -1,13 +1,21 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
+import { SuggestInput, type SuggestItem } from "@/components/common/suggest-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CATALOGO, formatCantidad, formatCOP, type PreferenciaPeso, type Unidad } from "@/lib/pedidos";
-import { catalogoQueryOptions, rutasQueryOptions, serviciosQueryOptions, type CatalogoCorte } from "@/lib/queries";
+import {
+  catalogoQueryOptions,
+  fetchClientesSugeridos,
+  rutasQueryOptions,
+  serviciosQueryOptions,
+  type CatalogoCorte,
+} from "@/lib/queries";
+import { listClientesLocal, loadDraft, saveDraft, type ClienteRecurrente } from "@/lib/offline-db";
 import { cn } from "@/lib/utils";
 
 export type ClienteForm = {
@@ -119,6 +127,99 @@ export function PedidoForm({
     return Object.fromEntries(init.map((l, i) => [i, l.cantidad > 0 ? String(l.cantidad) : ""]));
   });
   const [notas, setNotas] = useState(initial.notas);
+  const [localClientes, setLocalClientes] = useState<ClienteRecurrente[]>([]);
+  const [remoteClientes, setRemoteClientes] = useState<SuggestItem[]>([]);
+  const draftId = "pedido-form-draft";
+
+  useEffect(() => {
+    void listClientesLocal().then(setLocalClientes);
+    void loadDraft<PedidoFormValue>(draftId).then((d) => {
+      if (!d) return;
+      // Solo restaurar si el form estaba vacío (nuevo pedido)
+      if (initial.cliente.cliente_nombre.trim()) return;
+      setCliente(d.cliente);
+      if (d.lineas?.length) {
+        setLineas(d.lineas);
+        setCantidadText(Object.fromEntries(d.lineas.map((l, i) => [i, l.cantidad > 0 ? String(l.cantidad) : ""])));
+      }
+      setNotas(d.notas ?? "");
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      void saveDraft(draftId, "pedido_form", {
+        cliente,
+        lineas,
+        notas,
+        preferencia_peso: null,
+      } satisfies PedidoFormValue);
+    }, 400);
+    return () => window.clearTimeout(t);
+  }, [cliente, lineas, notas]);
+
+  useEffect(() => {
+    const q = (cliente.cliente_nombre || cliente.cliente_cedula).trim();
+    if (q.length < 1) {
+      setRemoteClientes([]);
+      return;
+    }
+    const t = window.setTimeout(() => {
+      void fetchClientesSugeridos(q)
+        .then((rows) =>
+          setRemoteClientes(
+            rows.map((r, i) => ({
+              id: `r-${i}-${r.cliente_cedula || r.cliente_nombre}`,
+              primary: r.cliente_nombre,
+              secondary: [r.cliente_cedula, r.cliente_telefono, r.cliente_ciudad].filter(Boolean).join(" · "),
+              data: r,
+            })),
+          ),
+        )
+        .catch(() => setRemoteClientes([]));
+    }, 250);
+    return () => window.clearTimeout(t);
+  }, [cliente.cliente_nombre, cliente.cliente_cedula]);
+
+  const clienteSuggestItems = useMemo(() => {
+    const local: SuggestItem[] = localClientes.map((c) => ({
+      id: `l-${c.key}`,
+      primary: c.cliente_nombre,
+      secondary: [c.cliente_cedula, c.cliente_telefono, c.cliente_ciudad].filter(Boolean).join(" · "),
+      data: c,
+    }));
+    const keys = new Set(local.map((x) => x.primary.toLowerCase() + "|" + (x.secondary ?? "")));
+    const merged = [...local];
+    for (const r of remoteClientes) {
+      const k = r.primary.toLowerCase() + "|" + (r.secondary ?? "");
+      if (!keys.has(k)) merged.push(r);
+    }
+    return merged;
+  }, [localClientes, remoteClientes]);
+
+  function applyCliente(data: {
+    cliente_nombre?: string | null;
+    cliente_telefono?: string | null;
+    cliente_cedula?: string | null;
+    cliente_direccion?: string | null;
+    cliente_barrio?: string | null;
+    cliente_ciudad?: string | null;
+    ruta_id?: string | null;
+    ruta_nombre?: string | null;
+  }) {
+    setCliente((c) => ({
+      ...c,
+      cliente_nombre: data.cliente_nombre ?? c.cliente_nombre,
+      cliente_telefono: data.cliente_telefono ?? "",
+      cliente_cedula: data.cliente_cedula ?? "",
+      cliente_direccion: data.cliente_direccion ?? "",
+      cliente_barrio: data.cliente_barrio ?? "",
+      cliente_ciudad: data.cliente_ciudad ?? c.cliente_ciudad,
+      ruta_id: data.ruta_id ?? c.ruta_id,
+      ruta_nombre: data.ruta_nombre ?? c.ruta_nombre,
+    }));
+  }
   const [error, setError] = useState<string | null>(null);
 
   const total = lineas.reduce((acc, l) => {
@@ -179,7 +280,15 @@ export function PedidoForm({
         <legend className="label-caps mb-2">Cliente</legend>
         <div className="sm:col-span-2">
           <Label htmlFor="f-nombre">Nombre *</Label>
-          <Input id="f-nombre" value={cliente.cliente_nombre} onChange={(e) => setC("cliente_nombre", e.target.value)} maxLength={120} />
+          <SuggestInput
+            id="f-nombre"
+            value={cliente.cliente_nombre}
+            maxLength={120}
+            placeholder="Empieza a escribir para buscar clientes…"
+            items={clienteSuggestItems}
+            onChange={(v) => setC("cliente_nombre", v)}
+            onPick={(it) => applyCliente((it.data ?? {}) as Parameters<typeof applyCliente>[0])}
+          />
         </div>
         <div>
           <Label htmlFor="f-tel">Teléfono</Label>
@@ -187,7 +296,15 @@ export function PedidoForm({
         </div>
         <div>
           <Label htmlFor="f-ced">Cédula / NIT</Label>
-          <Input id="f-ced" value={cliente.cliente_cedula} onChange={(e) => setC("cliente_cedula", e.target.value)} maxLength={20} />
+          <SuggestInput
+            id="f-ced"
+            value={cliente.cliente_cedula}
+            maxLength={20}
+            placeholder="Buscar por cédula…"
+            items={clienteSuggestItems}
+            onChange={(v) => setC("cliente_cedula", v)}
+            onPick={(it) => applyCliente((it.data ?? {}) as Parameters<typeof applyCliente>[0])}
+          />
         </div>
         <div className="sm:col-span-2">
           <Label htmlFor="f-dir">Dirección</Label>

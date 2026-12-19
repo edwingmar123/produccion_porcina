@@ -267,13 +267,137 @@ export function pedidosQueryOptions(statuses: PedidoStatus[] | "all") {
         await syncEnlacePedidosIntoDemo();
         return listDemoPedidos(statuses);
       }
-      let q = supabase.from("pedidos").select("*").order("created_at", { ascending: false }).limit(1000);
+      // Colas activas: tope razonable (no histórico masivo).
+      let q = supabase.from("pedidos").select("*").order("created_at", { ascending: false }).limit(200);
       if (statuses !== "all") q = q.in("status", statuses);
       const { data, error } = await q;
       if (error) throw error;
       return data ?? [];
     },
   });
+}
+
+export type PedidosPageFilters = {
+  statuses: PedidoStatus[];
+  cliente?: string;
+  desde?: string; // YYYY-MM-DD
+  hasta?: string; // YYYY-MM-DD
+  limit?: number;
+  offset?: number;
+};
+
+export type PedidosPageResult = {
+  pedidos: Pedido[];
+  hasMore: boolean;
+};
+
+/** Página bajo demanda (cargar más / filtros). No deja todo el histórico en memoria. */
+export async function fetchPedidosPage(filters: PedidosPageFilters): Promise<PedidosPageResult> {
+  const limit = filters.limit ?? 20;
+  const offset = filters.offset ?? 0;
+  if (isDemoMode()) {
+    await syncEnlacePedidosIntoDemo();
+    let list = listDemoPedidos(filters.statuses);
+    const q = filters.cliente?.trim().toLowerCase();
+    if (q) {
+      list = list.filter(
+        (p) =>
+          p.cliente_nombre.toLowerCase().includes(q) ||
+          (p.cliente_cedula ?? "").toLowerCase().includes(q) ||
+          (p.cliente_telefono ?? "").includes(q),
+      );
+    }
+    if (filters.desde) list = list.filter((p) => p.created_at.slice(0, 10) >= filters.desde!);
+    if (filters.hasta) list = list.filter((p) => p.created_at.slice(0, 10) <= filters.hasta!);
+    const slice = list.slice(offset, offset + limit);
+    return { pedidos: slice, hasMore: offset + limit < list.length };
+  }
+
+  let q = supabase
+    .from("pedidos")
+    .select("*")
+    .in("status", filters.statuses)
+    .order("created_at", { ascending: false })
+    .range(offset, offset + limit - 1);
+
+  const cliente = filters.cliente?.trim();
+  if (cliente) {
+    // ilike en nombre o cédula
+    q = q.or(`cliente_nombre.ilike.%${cliente}%,cliente_cedula.ilike.%${cliente}%`);
+  }
+  if (filters.desde) q = q.gte("created_at", `${filters.desde}T00:00:00`);
+  if (filters.hasta) q = q.lte("created_at", `${filters.hasta}T23:59:59.999`);
+
+  const { data, error } = await q;
+  if (error) throw error;
+  const pedidos = data ?? [];
+  return { pedidos, hasMore: pedidos.length === limit };
+}
+
+export async function countPedidosByStatus(statuses: PedidoStatus[]): Promise<number> {
+  if (isDemoMode()) return listDemoPedidos(statuses).length;
+  const { count, error } = await supabase
+    .from("pedidos")
+    .select("id", { count: "exact", head: true })
+    .in("status", statuses);
+  if (error) throw error;
+  return count ?? 0;
+}
+
+/** Clientes recurrentes desde pedidos recientes (para autocompletar). */
+export async function fetchClientesSugeridos(query: string): Promise<
+  {
+    cliente_nombre: string;
+    cliente_telefono: string | null;
+    cliente_cedula: string | null;
+    cliente_direccion: string | null;
+    cliente_barrio: string | null;
+    cliente_ciudad: string | null;
+    ruta_id: string | null;
+    ruta_nombre: string | null;
+  }[]
+> {
+  const q = query.trim();
+  if (q.length < 1) return [];
+  if (isDemoMode()) {
+    const seen = new Map<string, Pedido>();
+    for (const p of listDemoPedidos("all")) {
+      const key = (p.cliente_cedula || p.cliente_nombre).toLowerCase();
+      const match =
+        p.cliente_nombre.toLowerCase().includes(q.toLowerCase()) ||
+        (p.cliente_cedula ?? "").toLowerCase().includes(q.toLowerCase());
+      if (match && !seen.has(key)) seen.set(key, p);
+    }
+    return [...seen.values()].slice(0, 12).map((p) => ({
+      cliente_nombre: p.cliente_nombre,
+      cliente_telefono: p.cliente_telefono,
+      cliente_cedula: p.cliente_cedula,
+      cliente_direccion: p.cliente_direccion,
+      cliente_barrio: p.cliente_barrio,
+      cliente_ciudad: p.cliente_ciudad,
+      ruta_id: p.ruta_id,
+      ruta_nombre: p.ruta_nombre,
+    }));
+  }
+  const { data, error } = await supabase
+    .from("pedidos")
+    .select(
+      "cliente_nombre, cliente_telefono, cliente_cedula, cliente_direccion, cliente_barrio, cliente_ciudad, ruta_id, ruta_nombre",
+    )
+    .or(`cliente_nombre.ilike.%${q}%,cliente_cedula.ilike.%${q}%`)
+    .order("created_at", { ascending: false })
+    .limit(40);
+  if (error) throw error;
+  const seen = new Set<string>();
+  const out: NonNullable<typeof data> = [];
+  for (const row of data ?? []) {
+    const key = ((row.cliente_cedula || row.cliente_nombre) ?? "").toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(row);
+    if (out.length >= 12) break;
+  }
+  return out;
 }
 
 export function pedidoQueryOptions(id: string) {
@@ -399,8 +523,8 @@ export const usersQueryOptions = queryOptions({
 export const despostadoresActivosQueryOptions = queryOptions({
   queryKey: ["users", "despostadores-activos"],
   staleTime: 30_000,
-  queryFn: async (): Promise<UserRow[]> => {
-    const all = await usersQueryOptions.queryFn!();
+  queryFn: async (ctx): Promise<UserRow[]> => {
+    const all = await usersQueryOptions.queryFn!(ctx);
     return all.filter((u) => u.role === "carnicero" && u.active);
   },
 });
